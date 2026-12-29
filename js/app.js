@@ -1,0 +1,236 @@
+// Ponto de entrada: login, lista de fichas, mesa e gravação automática.
+import { criarBandeja } from './bandeja.js';
+import { resumo, telaFicha } from './ficha.js';
+import * as nuvem from './nuvem.js';
+import { calcular, normalizarFicha } from './regras.js';
+import { atualizarTela, aviso, h, janela, montar, tentar } from './tela.js';
+
+const LIVRO_VAZIO = { classes: [], racas: [], magias: [], antecedentes: [], talentos: [], armas: [] };
+const app = document.getElementById('app');
+const topo = document.getElementById('topo');
+
+let sessao = { estado: 'carregando' };
+let livro = LIVRO_VAZIO;
+let fichas = null;
+let homebrew = [];
+let aberta = null;
+let parar = [];
+
+document.body.append(criarBandeja());
+
+// ---------- sessão
+const verificar = nuvem.observarSessao(async (nova) => {
+  sessao = nova;
+  parar.forEach((f) => f());
+  parar = [];
+  fichas = null;
+  aberta = null;
+  livro = LIVRO_VAZIO;
+  if (sessao.estado === 'dentro') {
+    desenhar();
+    livro = (await tentar(nuvem.lerLivro, 'O conteúdo do livro não carregou.')) ?? LIVRO_VAZIO;
+    const falhou = (erro) => tentar(() => Promise.reject(erro), 'As fichas não carregaram.');
+    parar.push(nuvem.observarFichas(receberFichas, falhou), nuvem.observarHomebrew((h) => (homebrew = h), falhou));
+  }
+  desenhar();
+});
+
+const entrar = () => tentar(nuvem.entrar, 'Não deu para entrar.');
+const TELAS = {
+  carregando: () => h('p', { class: 'vazio' }, 'Carregando…'),
+  fora: () => porta('Fichas da mesa', 'Entre com a conta Google que o mestre liberou.', ['Entrar com Google', entrar]),
+  'sem-mesa': () => porta('Criar a mesa', 'Ninguém criou a mesa ainda. Quem criar vira o mestre e libera os jogadores.', ['Criar mesa como mestre', () => tentar(async () => { await nuvem.criarMesa(); await verificar(); }, 'Não deu para criar a mesa.')]),
+  'sem-acesso': () => porta('Falta liberar seu acesso', `Peça ao mestre para liberar ${sessao.usuario.email} e tente de novo.`, ['Tentar de novo', verificar]),
+  erro: () => porta('Não deu para abrir a mesa', sessao.erro?.code === 'permission-denied' ? 'O banco recusou o acesso. O mestre precisa publicar as regras do Firestore.' : 'Confira sua conexão e tente de novo.', ['Tentar de novo', verificar]),
+  dentro: () => (aberta ? telaFicha(aberta) : telaInicial()),
+};
+const porta = (titulo, texto, [rotulo, acao]) => h('section', { class: 'porta' }, h('h1', {}, titulo), h('p', {}, texto), h('button', { type: 'button', class: 'principal', onclick: acao }, rotulo));
+
+function desenhar() {
+  topo.replaceChildren(
+    ...[
+      h('a', { href: '#', class: 'marca-app' }, 'Fichas da mesa'),
+      sessao.mestre && h('button', { type: 'button', class: 'secundario', onclick: abrirMesa }, 'Mesa'),
+      sessao.usuario && h('button', { type: 'button', class: 'secundario', onclick: () => { gravarAgora(); nuvem.sair(); } }, `Sair (${sessao.usuario.nome.split(' ')[0]})`),
+    ].filter(Boolean),
+  );
+  montar(app, TELAS[sessao.estado]);
+}
+
+// ---------- lista
+function telaInicial() {
+  const criar = () => {
+    const dados = normalizarFicha({ jogador: sessao.usuario.nome, pv: 8 });
+    const { id, pronto } = nuvem.criarFicha(dados);
+    fichas = [...(fichas ?? []), { id, dono: sessao.usuario.uid, donoNome: sessao.usuario.nome, dados }];
+    tentar(() => pronto, 'A ficha não foi salva.');
+    location.hash = id;
+  };
+  return [
+    h('header', { class: 'lista-topo' }, h('h1', {}, sessao.mestre ? 'Fichas da mesa' : 'Suas fichas'), h('button', { type: 'button', class: 'principal', onclick: criar }, 'Nova ficha')),
+    sessao.mestre && livro === LIVRO_VAZIO && fichas ? h('p', { class: 'conferir' }, 'O conteúdo do livro ainda não foi enviado. Abra ', h('button', { type: 'button', class: 'link', onclick: abrirMesa }, 'Mesa'), ' e envie o arquivo livro.json.') : null,
+    !fichas
+      ? h('p', { class: 'vazio' }, 'Carregando as fichas…')
+      : fichas.length
+        ? h('ul', { class: 'fichas' }, fichas.map(({ id, dono, donoNome, dados }) => {
+            const ficha = normalizarFicha(dados);
+            const calc = calcular(ficha, livro);
+            return h('li', {}, h('a', { href: `#${id}` }, h('strong', {}, ficha.nome || 'Sem nome'), h('span', {}, resumo(calc, ficha)), h('span', {}, `${ficha.pv} de ${calc.pvMaximo} PV`), dono !== sessao.usuario.uid && h('span', { class: 'dono' }, donoNome)));
+          }))
+        : h('p', { class: 'vazio' }, 'Nenhuma ficha ainda. Crie a primeira para começar.'),
+  ];
+}
+
+// ---------- mesa (só o mestre)
+function abrirMesa() {
+  janela('Mesa', () => {
+    const membros = h('ul', { class: 'membros' });
+    const email = h('input', { type: 'email', required: true, placeholder: 'jogador@gmail.com', 'aria-label': 'E-mail do jogador' });
+    const parou = nuvem.observarMembros((lista) =>
+      membros.replaceChildren(...(lista.length ? lista.map((m) => h('li', {}, m, h('button', { type: 'button', class: 'secundario', onclick: () => tentar(() => nuvem.removerMembro(m), 'Não deu para remover.') }, 'Remover'))) : [h('li', { class: 'vazio' }, 'Só você tem acesso por enquanto.')])),
+    );
+    parar.push(parou);
+    setTimeout(() => membros.closest('dialog')?.addEventListener('close', parou));
+    const enviar = async (e) => {
+      const [arquivo] = e.target.files;
+      if (!arquivo) return;
+      await tentar(async () => {
+        aviso('Enviando o livro…');
+        await nuvem.enviarLivro(JSON.parse(await arquivo.text()));
+        livro = await nuvem.lerLivro();
+        aviso('Livro enviado. A mesa inteira já pode usar.');
+        if (aberta) aberta.livro = livro;
+        recalcular();
+        desenhar();
+      }, 'O livro não foi enviado.');
+      e.target.value = '';
+    };
+    return [
+      h('h3', {}, 'Jogadores'),
+      h('p', { class: 'dica' }, 'Só estes e-mails do Google entram no app.'),
+      membros,
+      h('form', { class: 'linha', onsubmit: (e) => { e.preventDefault(); tentar(() => nuvem.liberarMembro(email.value).then(() => (email.value = '')), 'Não deu para liberar.'); } }, email, h('button', { class: 'principal' }, 'Liberar')),
+      h('h3', {}, 'Conteúdo do livro'),
+      h('p', { class: 'dica' }, livro === LIVRO_VAZIO ? 'Envie o arquivo livro.json uma vez. Ele fica no banco da mesa, fora do site.' : `Enviado: ${livro.classes.length} classes, ${livro.racas.length} raças e ${livro.magias.length} magias.`),
+      h('label', { class: 'campo' }, h('span', {}, 'Arquivo livro.json'), h('input', { type: 'file', accept: '.json,application/json', onchange: enviar })),
+    ];
+  });
+}
+
+// ---------- ficha aberta e gravação
+// base guarda, campo a campo, o que está na nuvem. Só o que difere dela é gravado.
+const textos = (ficha) => Object.fromEntries(Object.entries(ficha).map(([k, v]) => [k, JSON.stringify(v)]));
+let espera;
+
+function abrir(id) {
+  const registro = fichas?.find((f) => f.id === id);
+  if (!registro) return null;
+  const ficha = normalizarFicha(registro.dados);
+  const ctx = {
+    id,
+    ficha,
+    livro,
+    get homebrew() {
+      return homebrew;
+    },
+    calc: calcular(ficha, livro),
+    base: textos(ficha),
+    aba: 'combate',
+    situacao: 'Salvo',
+    trocarAba: (aba) => {
+      ctx.aba = aba;
+      atualizarTela();
+    },
+    mudar: (caminho, valor) => {
+      const [chave, ...resto] = caminho.split('.');
+      let novo = valor;
+      if (resto.length) {
+        novo = structuredClone(ficha[chave]);
+        const ultimo = resto.pop();
+        resto.reduce((o, k) => o[k], novo)[ultimo] = valor;
+      }
+      ctx.aplicar({ [chave]: novo });
+    },
+    aplicar: (mudancas) => {
+      const limpas = normalizarFicha(mudancas);
+      const eraCheio = ficha.pv === ctx.calc.pvMaximo;
+      for (const k of Object.keys(mudancas)) ficha[k] = limpas[k];
+      recalcular();
+      // quem está com a vida cheia continua cheio ao mudar de classe, nível ou Constituição
+      if (eraCheio && !('pv' in mudancas)) ficha.pv = ctx.calc.pvMaximo;
+      ctx.situacao = 'Salvando…';
+      atualizarTela();
+      clearTimeout(espera);
+      espera = setTimeout(gravarAgora, 700);
+    },
+    apagar: () => {
+      if (!confirm(`Apagar a ficha de ${ficha.nome || 'personagem sem nome'}? Não dá para desfazer.`)) return;
+      clearTimeout(espera);
+      aberta = null;
+      tentar(() => nuvem.apagarFicha(id), 'A ficha não foi apagada.');
+      location.hash = '';
+    },
+  };
+  return ctx;
+}
+
+function recalcular() {
+  if (aberta) aberta.calc = calcular(aberta.ficha, aberta.livro);
+}
+
+async function gravarAgora() {
+  clearTimeout(espera);
+  const ctx = aberta;
+  if (!ctx) return;
+  const atuais = textos(ctx.ficha);
+  const mudou = Object.keys(atuais).filter((k) => atuais[k] !== ctx.base[k]);
+  if (!mudou.length) return;
+  Object.assign(ctx.base, Object.fromEntries(mudou.map((k) => [k, atuais[k]])));
+  try {
+    await nuvem.salvarFicha(ctx.id, Object.fromEntries(mudou.map((k) => [k, ctx.ficha[k]])));
+    ctx.situacao = 'Salvo';
+  } catch (erro) {
+    mudou.forEach((k) => delete ctx.base[k]); // volta a contar como não salvo
+    ctx.situacao = 'Não salvou';
+    tentar(() => Promise.reject(erro), 'A ficha não foi salva.');
+  }
+  if (aberta === ctx) atualizarTela();
+}
+
+function receberFichas(lista) {
+  fichas = lista.sort((a, b) => String(a.dados.nome).localeCompare(String(b.dados.nome)));
+  if (!aberta) return navegar();
+  const remota = fichas.find((f) => f.id === aberta.id);
+  if (!remota) {
+    aberta = null;
+    aviso('Esta ficha foi apagada.');
+    return navegar();
+  }
+  // traz o que outra pessoa mudou, sem mexer no que ainda não foi salvo aqui
+  const novos = normalizarFicha(remota.dados);
+  const local = textos(aberta.ficha);
+  let mudou = false;
+  for (const [k, v] of Object.entries(textos(novos))) {
+    if (v === aberta.base[k]) continue;
+    if (local[k] === aberta.base[k]) aberta.ficha[k] = novos[k];
+    aberta.base[k] = v;
+    mudou = true;
+  }
+  if (mudou) {
+    recalcular();
+    atualizarTela();
+  }
+}
+
+function navegar() {
+  if (sessao.estado !== 'dentro') return;
+  const id = location.hash.slice(1);
+  if (aberta && aberta.id !== id) gravarAgora();
+  aberta = id ? abrir(id) : null;
+  if (id && fichas && !aberta) location.hash = '';
+  desenhar();
+  scrollTo(0, 0);
+}
+
+addEventListener('hashchange', navegar);
+document.addEventListener('visibilitychange', () => document.hidden && gravarAgora());

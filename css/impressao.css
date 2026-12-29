@@ -1,0 +1,213 @@
+/* Folha A4. O conteúdo é montado por js/impressao.js dentro de #impressao. */
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  body {
+    display: block;
+    min-height: 0;
+    background: #fff;
+    color: #12352e;
+    font-size: 9.5pt;
+    line-height: 1.35;
+  }
+  body > :not(#impressao) {
+    display: none !important;
+  }
+  #impressao {
+    display: block;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .p-topo h1 {
+    font-size: 34pt;
+    line-height: 0.95;
+  }
+  .p-topo p {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 5mm;
+    margin-top: 2mm;
+    padding-bottom: 2.5mm;
+    border-bottom: 1.2pt solid #12352e;
+    font-size: 11pt;
+  }
+  .p-frente {
+    display: grid;
+    grid-template-columns: 25mm 50mm 1fr;
+    gap: 6mm;
+    margin-top: 4mm;
+  }
+  #impressao h3 {
+    margin: 3mm 0 1mm;
+    font-size: 14pt;
+  }
+  #impressao .p-frente > * > h3:first-child {
+    margin-top: 0;
+  }
+
+  .p-atributos {
+    display: grid;
+    gap: 2.5mm;
+    align-content: start;
+  }
+  .p-atributos div {
+    display: grid;
+    justify-items: center;
+    padding: 1.5mm 0;
+    border: 1pt solid #12352e;
+    line-height: 1.15;
+  }
+  .p-atributos b {
+    font-size: 21pt;
+    font-weight: 800;
+    line-height: 1;
+  }
+  .p-atributos small {
+    font-size: 10pt;
+  }
+
+  .p-pericias li {
+    display: flex;
+    align-items: center;
+    gap: 1.5mm;
+    padding: 0.35mm 0;
+    border-bottom: 0.4pt solid #b4c3bd;
+  }
+  .p-pericias li b {
+    margin-left: auto;
+  }
+  .p-grau {
+    width: 2.6mm;
+    height: 2.6mm;
+    flex: none;
+    border: 0.8pt solid #12352e;
+    border-radius: 50%;
+  }
+  .p-grau.g1,
+  .p-grau.g2 {
+    background: #12352e;
+  }
+  .p-grau.g2 {
+    border-radius: 0;
+  }
+
+  .p-numeros {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2mm;
+  }
+  .p-numero {
+    display: grid;
+    align-content: start;
+    line-height: 1.1;
+  }
+  .p-numero b {
+    font-size: 17pt;
+    font-weight: 800;
+  }
+  /* espaço em branco para anotar PV a lápis durante o jogo */
+  .p-pv {
+    display: flex;
+    justify-content: space-between;
+    height: 17mm;
+    margin-block: 3mm;
+    padding: 1mm 2mm;
+    border: 1pt solid #12352e;
+  }
+  #impressao table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  #impressao th,
+  #impressao td {
+    padding: 0.8mm 1mm 0.8mm 0;
+    border-bottom: 0.4pt solid #b4c3bd;
+    text-align: left;
+  }
+  #impressao dl {
+    margin-top: 2mm;
+    columns: 2;
+    column-gap: 5mm;
+  }
+  #impressao dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 2mm;
+    break-inside: avoid;
+  }
+  #impressao dd {
+    font-weight: 700;
+    text-align: right;
+  }
+
+  .p-secao {
+    margin-top: 6mm;
+  }
+  .p-secao > h2 {
+    margin-bottom: 2mm;
+    border-bottom: 1.2pt solid #12352e;
+    font-size: 20pt;
+    break-after: avoid;
+  }
+  /* título e colunas no mesmo bloco: o título atravessa as duas */
+  .p-colunas {
+    columns: 2;
+    column-gap: 7mm;
+  }
+  .p-colunas > h2 {
+    column-span: all;
+  }
+  .p-lista {
+    columns: 3;
+    column-gap: 6mm;
+  }
+  .p-lista > h2 {
+    column-span: all;
+  }
+  .p-item {
+    margin-bottom: 2.5mm;
+    orphans: 3;
+    widows: 3;
+  }
+  .p-lista .p-item {
+    margin-bottom: 0.5mm;
+  }
+  .p-item h4,
+  .p-opcao h5 {
+    margin: 0;
+    font-size: 10.5pt;
+    break-after: avoid;
+  }
+  .p-item small {
+    margin-left: 1.5mm;
+    font-size: 9pt;
+    font-weight: 400;
+  }
+  .p-opcao {
+    margin: 1mm 0 0 3mm;
+  }
+  .p-opcao h5 {
+    font-size: 9.5pt;
+  }
+  .p-detalhe {
+    font-style: italic;
+  }
+  .p-linha {
+    margin-bottom: 1.5mm;
+  }
+  .p-espaco {
+    display: inline-flex;
+    align-items: center;
+    gap: 1mm;
+    margin-right: 5mm;
+  }
+  .p-espaco i {
+    width: 3mm;
+    height: 3mm;
+    border: 0.8pt solid #12352e;
+  }
+}
