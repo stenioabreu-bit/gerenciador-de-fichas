@@ -1,12 +1,14 @@
 // Contas do tabletop, sem tela. As peças são guardadas em casas da grade (x, y do canto de cima), não em pixels.
-export const TAMANHOS = [[0.5, 'Miúdo'], [1, 'Pequeno ou médio'], [2, 'Grande'], [3, 'Enorme'], [4, 'Imenso']];
 const METROS_POR_CASA = 1.5;
 
 export const limitar = (n, min, max) => Math.min(Math.max(n, min), Math.max(min, max));
 
+/** Tamanho de peça em casas, de meia em meia. */
+export const ajustarTamanho = (n) => limitar(Math.round(n * 2) / 2, 0.5, 10);
+
 /** Casa mais próxima de um ponto do mapa em pixels. O centro da peça nunca sai do mapa. */
 export function encaixar({ largura, altura, grade }, px, py, tamanho = 1) {
-  const passo = Math.min(tamanho, 1);
+  const passo = Number.isInteger(tamanho) ? 1 : 0.5;
   const eixo = (ponto, inicio, total) => {
     const casa = (pixels, arredondar) => arredondar(pixels / grade.tamanho / passo) * passo;
     const meia = (tamanho * grade.tamanho) / 2;

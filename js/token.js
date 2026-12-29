@@ -1,5 +1,5 @@
 // Criador de tokens: enquadra uma imagem dentro de uma moldura e salva na coleção da mesa.
-import { TAMANHOS, iniciais, limitar } from './grade.js';
+import { iniciais, limitar } from './grade.js';
 import { abrirImagem, exportar } from './imagem.js';
 import { criarToken } from './nuvem.js';
 import { aviso, campo, h, janela, tentar } from './tela.js';
@@ -85,7 +85,7 @@ function pintar(c, { imagem, nome, moldura, cor, fundo, x, y, zoom }) {
 }
 
 export function abrirCriador() {
-  const token = { imagem: null, nome: '', tamanho: 1, moldura: 'dupla', cor: CORES[0][0], fundo: '#dde4e1', x: 0, y: 0, zoom: 1 };
+  const token = { imagem: null, nome: '', moldura: 'dupla', cor: CORES[0][0], fundo: '#dde4e1', x: 0, y: 0, zoom: 1 };
   janela(
     'Criar token',
     (fechar) => {
@@ -102,17 +102,23 @@ export function abrirCriador() {
       };
       const usar = (arquivo) => arquivo && tentar(async () => mudar({ imagem: await abrirImagem(arquivo), x: 0, y: 0 }), '').then(() => aproximar(1));
 
-      let ultimo;
+      // um dedo move a imagem; dois aproximam
+      const dedos = new Map();
       canvas.addEventListener('pointerdown', (e) => {
         canvas.setPointerCapture(e.pointerId);
-        ultimo = e;
+        dedos.set(e.pointerId, e);
       });
       canvas.addEventListener('pointermove', (e) => {
-        if (!canvas.hasPointerCapture(e.pointerId)) return;
-        mover((e.clientX - ultimo.clientX) / canvas.clientWidth, (e.clientY - ultimo.clientY) / canvas.clientWidth);
-        ultimo = e;
+        const antes = dedos.get(e.pointerId);
+        if (!antes) return;
+        const outro = [...dedos.values()].find((d) => d.pointerId !== e.pointerId);
+        const abertura = (d) => Math.hypot(d.clientX - outro.clientX, d.clientY - outro.clientY) || 1;
+        if (outro) aproximar((token.zoom * abertura(e)) / abertura(antes));
+        else mover((e.clientX - antes.clientX) / canvas.clientWidth, (e.clientY - antes.clientY) / canvas.clientWidth);
+        dedos.set(e.pointerId, e);
       });
-      canvas.addEventListener('wheel', (e) => { e.preventDefault(); aproximar(token.zoom * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+      for (const fim of ['pointerup', 'pointercancel']) canvas.addEventListener(fim, (e) => dedos.delete(e.pointerId));
+      canvas.addEventListener('wheel', (e) => { e.preventDefault(); aproximar(token.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); }, { passive: false });
       canvas.addEventListener('keydown', (e) => {
         const passo = { ArrowLeft: [-0.01, 0], ArrowRight: [0.01, 0], ArrowUp: [0, -0.01], ArrowDown: [0, 0.01] }[e.key];
         if (!passo) return;
@@ -136,7 +142,7 @@ export function abrirCriador() {
         botao.disabled = true;
         const nome = token.nome.trim();
         await tentar(async () => {
-          await criarToken({ nome, tamanho: token.tamanho }, await exportar(canvas, 'image/png'));
+          await criarToken({ nome, tamanho: 1 }, await exportar(canvas, 'image/png'));
           aviso(`Token ${nome} salvo.`);
           fechar();
         }, 'O token não foi salvo.');
@@ -153,7 +159,6 @@ export function abrirCriador() {
           { class: 'opcoes-token' },
           h('label', { class: 'campo' }, h('span', {}, 'Imagem (ou cole com Ctrl+V)'), h('input', { type: 'file', accept: 'image/*', onchange: (e) => usar(e.target.files[0]) })),
           campo({ rotulo: 'Nome', required: true, maxLength: 60, autocomplete: 'off', placeholder: 'Goblin', ler: () => token.nome, gravar: (nome) => mudar({ nome }) }),
-          campo({ rotulo: 'Tamanho no mapa', tipo: 'select', opcoes: TAMANHOS, ler: () => token.tamanho, gravar: (v) => mudar({ tamanho: Number(v) }) }),
           campo({ rotulo: 'Moldura', tipo: 'select', opcoes: MOLDURAS, ler: () => token.moldura, gravar: (moldura) => mudar({ moldura }) }),
           h('div', { class: 'campo' }, h('span', {}, 'Cor da moldura'), amostras),
           campo({ rotulo: 'Cor do fundo', tipo: 'color', ler: () => token.fundo, gravar: (fundo) => mudar({ fundo }) }),

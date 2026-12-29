@@ -78,11 +78,12 @@ service cloud.firestore {
         allow delete: if membro() && (resource.data.dono == request.auth.uid || mestre());
       }
     }
+    function tamanhoValido(n) { return n is number && n >= 0.5 && n <= 10; }
     function pecaValida(p) {
       return p.keys().hasOnly(['token', 'dono', 'nome', 'x', 'y', 'tamanho', 'oculta'])
         && p.token is string && p.dono is string && p.oculta is bool
         && p.nome is string && p.nome.size() <= 100
-        && p.x is number && p.y is number && p.tamanho in [0.5, 1, 2, 3, 4];
+        && p.x is number && p.y is number && tamanhoValido(p.tamanho);
     }
 
     // Cada um vê a própria coleção; a imagem de uma peça do mapa é lida pelo id.
@@ -94,7 +95,7 @@ service cloud.firestore {
     }
     function tokenValido(t) {
       return t.keys().hasOnly(['nome', 'tamanho', 'dono', 'tipo', 'imagem']) && t.dono == request.auth.uid
-        && t.nome is string && t.nome.size() <= 100 && t.tamanho in [0.5, 1, 2, 3, 4]
+        && t.nome is string && t.nome.size() <= 100 && tamanhoValido(t.tamanho)
         && t.tipo is string && t.imagem is bytes;
     }
 

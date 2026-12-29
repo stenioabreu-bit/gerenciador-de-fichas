@@ -885,7 +885,7 @@ details > :not(summary) + * {
   cursor: grab;
 }
 .peca.no-ar {
-  z-index: 20 !important;
+  z-index: 30 !important;
   transition: none;
   filter: drop-shadow(0 calc(6px / var(--zoom)) calc(6px / var(--zoom)) rgb(0 0 0 / 0.6));
 }
@@ -915,6 +915,29 @@ details > :not(summary) + * {
 }
 .peca.escolhida .figura {
   box-shadow: 0 0 0 calc(3px / var(--zoom)) #fff, 0 0 0 calc(6px / var(--zoom)) var(--caneta);
+}
+.puxador {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: calc(20px / var(--zoom));
+  height: calc(20px / var(--zoom));
+  transform: translate(35%, 35%);
+  border: calc(3px / var(--zoom)) solid #fff;
+  border-radius: 50%;
+  background: var(--caneta);
+  cursor: nwse-resize;
+}
+/* área de toque maior que o desenho */
+.puxador::after {
+  content: '';
+  position: absolute;
+  inset: calc(-5px / var(--zoom));
+}
+@media (pointer: coarse) {
+  .puxador::after {
+    inset: calc(-10px / var(--zoom));
+  }
 }
 .nome-peca {
   position: absolute;
@@ -1104,7 +1127,7 @@ input[type='color'] {
   box-shadow: 0 0 0 3px var(--caneta);
 }
 
-/* ---------- chat e dados */
+/* ---------- chat */
 .total {
   flex: none;
   min-width: 4.25rem;
@@ -1302,99 +1325,49 @@ body:has(.abrir-chat:not([hidden])) .painel {
 .chat form {
   display: flex;
   gap: 0.5rem;
-  padding: 0.6rem 1rem;
+  padding: 0.6rem 1rem calc(0.6rem + env(safe-area-inset-bottom));
   border-top: 1.5px solid var(--linha);
 }
 .chat form input {
   min-height: 2.5rem;
 }
 
-.bandeja {
+.sugestoes {
+  max-height: 65%;
+  overflow-y: auto;
+  border-top: 1.5px solid var(--linha);
+}
+.sugestoes button {
   display: grid;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
-  background: var(--feltro);
-  border-top: 5px solid var(--latao);
-  color: #fff;
-}
-.bandeja :focus-visible {
-  outline-color: #fff;
-}
-.ajustes {
-  display: flex;
-  gap: 0.35rem;
-}
-.dados {
-  display: flex;
-  justify-content: space-between;
-}
-.dados button {
-  flex: 1;
-  max-width: 3rem;
-  padding: 0.15rem;
+  width: 100%;
+  padding: 0.4rem 1rem;
   border: 0;
   background: none;
+  line-height: 1.25;
+  text-align: left;
 }
-.dados svg {
+.sugestoes button:hover,
+.sugestoes button:focus-visible {
+  background: #eef3f1;
+}
+.sugestoes b {
+  color: var(--caneta);
+}
+.sugestoes span {
+  color: var(--tinta-clara);
+  font-size: 0.95rem;
+}
+.repetida {
   display: block;
-  width: 100%;
-  height: 100%;
 }
-.dados polygon {
-  fill: var(--latao);
-  stroke: #f3cd84;
-  stroke-width: 1.5;
-  stroke-linejoin: round;
+.repetida ol {
+  margin-top: 0.2rem;
 }
-.dados text {
-  fill: #2b0711;
-  font: 800 13px var(--texto);
-  text-anchor: middle;
+.conversa .repetida ol li {
+  padding: 0;
+  border: 0;
 }
-.dados button:hover polygon {
-  fill: #f3cd84;
-}
-.dados button:active svg {
-  transform: rotate(24deg) scale(0.92);
-}
-.modo {
-  flex: 1;
-  display: flex;
-}
-.modo button {
-  flex: 1;
-  min-height: 2.4rem;
-  padding: 0 0.2rem;
-  border: 1.5px solid #a9566b;
-  background: none;
-  color: #fff;
-}
-.modo button + button {
-  border-left: 0;
-}
-.modo button:first-child {
-  border-radius: 4px 0 0 4px;
-}
-.modo button:last-child {
-  border-radius: 0 4px 4px 0;
-}
-.modo button[aria-pressed='true'] {
-  background: #fff;
-  color: var(--feltro);
-  font-weight: 700;
-}
-.ajustes .secreta {
-  padding: 0 0.4rem;
-  border: 1.5px solid #a9566b;
-  border-radius: 4px;
-  background: none;
-  color: #fff;
-}
-.ajustes .secreta[aria-pressed='true'] {
-  background: var(--latao);
-  color: #2b0711;
-  font-weight: 700;
-}
+
 /* ---------- telas menores */
 /* a ficha se arruma pela largura que sobra ao lado do chat */
 @container (max-width: 66rem) {

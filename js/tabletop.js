@@ -1,5 +1,5 @@
 // Tabletop: o mestre põe um mapa na mesa e todos veem as peças se moverem ao vivo.
-import { TAMANHOS, casaLivre, distancia, encaixar, gradeInicial, iniciais, limitar, nomeLivre } from './grade.js';
+import { ajustarTamanho, casaLivre, distancia, encaixar, gradeInicial, iniciais, limitar, nomeLivre } from './grade.js';
 import { prepararMapa } from './imagem.js';
 import * as nuvem from './nuvem.js';
 import { abrirCriador } from './token.js';
@@ -136,6 +136,7 @@ export function abrirTabletop({ mestre, usuario, jogadores }) {
   const linhas = h('div', { class: 'linhas-grade' });
   const destino = h('div', { class: 'destino', hidden: true }, h('span', {}));
   const camada = h('div', { class: 'pecas' });
+  const puxador = h('span', { class: 'puxador', title: 'Puxe para mudar o tamanho' }); // fica na peça escolhida
   const plano = h('div', { class: 'plano' }, imagem, linhas, destino, camada);
   const palco = h('div', { class: 'palco', 'aria-label': 'Mapa' }, plano);
 
@@ -201,6 +202,7 @@ export function abrirTabletop({ mestre, usuario, jogadores }) {
   }
   function desenharPecas() {
     const lista = cena() ? pecas : [];
+    if (!escolhida) puxador.remove();
     for (const [id, { el }] of nos) {
       if (lista.some((p) => p.id === id)) continue;
       el.remove();
@@ -222,7 +224,8 @@ export function abrirTabletop({ mestre, usuario, jogadores }) {
       no.el.classList.toggle('minha', podeMover(p));
       no.el.classList.toggle('oculta', p.oculta);
       no.el.classList.toggle('escolhida', p.id === escolhida);
-      no.el.style.zIndex = 10 - p.tamanho * 2; // as grandes ficam embaixo
+      no.el.style.zIndex = p.id === escolhida ? 25 : Math.round(20 - p.tamanho * 2); // as grandes ficam embaixo
+      if (p.id === escolhida && puxador.parentNode !== no.el) no.el.append(puxador);
       const noAr = Boolean(arrasto?.moveu && arrasto.peca?.id === p.id);
       no.el.classList.toggle('no-ar', noAr);
       if (!noAr) situar(no.el, p);
@@ -244,15 +247,19 @@ export function abrirTabletop({ mestre, usuario, jogadores }) {
     atualizarTela();
   };
   function mover(p, alvo) {
-    if (alvo.x !== p.x || alvo.y !== p.y) mudarPeca(p, alvo);
+    if (Object.keys(alvo).some((k) => alvo[k] !== p[k])) mudarPeca(p, alvo);
   }
   function tecla(e, p) {
     if (e.key === 'Enter' || e.key === ' ') escolher(p.id);
     else if (e.key === 'Escape') escolher(null);
     else if (!podeMover(p)) return;
     else if (e.key === 'Delete') tirar(p);
+    else if (/^[+=-]$/.test(e.key)) {
+      const tamanho = ajustarTamanho(p.tamanho + (e.key === '-' ? -0.5 : 0.5));
+      mover(p, { tamanho, ...casaDe({ ...p, tamanho }) });
+    }
     else if (SETAS[e.key]) {
-      const passo = Math.min(p.tamanho, 1);
+      const passo = Number.isInteger(p.tamanho) ? 1 : 0.5;
       const [dx, dy] = SETAS[e.key];
       mover(p, casaDe({ ...casaDe(p), tamanho: p.tamanho }, dx * passo, dy * passo));
     } else return;
@@ -263,22 +270,33 @@ export function abrirTabletop({ mestre, usuario, jogadores }) {
     const c = cena();
     if (!c) return aviso(mestre ? 'Envie um mapa antes de pôr tokens.' : 'O mestre ainda não pôs um mapa na mesa.');
     const { x, y } = noMapa(ponto);
-    const meia = (token.tamanho * c.grade.tamanho) / 2;
-    const casa = casaLivre(c, pecas, encaixar(c, x - meia, y - meia, token.tamanho), token.tamanho);
-    const nova = { ...casa, token: token.id, dono: token.dono, nome: nomeLivre(token.nome, pecas.map((p) => p.nome)), tamanho: token.tamanho, oculta: entrarOculta };
+    // outra cópia do mesmo token entra no tamanho das que já estão no mapa
+    const { tamanho } = pecas.find((p) => p.token === token.id) ?? token;
+    const meia = (tamanho * c.grade.tamanho) / 2;
+    const casa = casaLivre(c, pecas, encaixar(c, x - meia, y - meia, tamanho), tamanho);
+    const nova = { ...casa, token: token.id, dono: token.dono, nome: nomeLivre(token.nome, pecas.map((p) => p.nome)), tamanho, oculta: entrarOculta };
     tentar(() => nuvem.criarPeca(c.id, nova), 'A peça não entrou no mapa.');
   }
 
-  // ---------- arrastar peças, mover o mapa e pinça
+  // ---------- arrastar e redimensionar peças, mover o mapa e pinça
+  // arrasto: {inicio, moveu, peca, alvo}; com "tamanho" (o inicial), a peça muda de tamanho em vez de lugar
   const dedos = new Map();
   let arrasto = null;
   palco.addEventListener('pointerdown', (e) => {
     if (!cena() || e.button > 1 || e.target.closest('.flutuante')) return;
+    if (arrasto?.pausa) concluir(true);
     palco.setPointerCapture(e.pointerId);
-    dedos.set(e.pointerId, noPalco(e));
     const p = peca(e.target.closest('.peca')?.dataset.id);
-    // o segundo dedo começa uma pinça e cancela o que o primeiro fazia
-    arrasto = dedos.size === 1 ? { inicio: noPalco(e), moveu: false, peca: e.button === 0 && p && podeMover(p) ? p : null } : null;
+    dedos.set(e.pointerId, { ...noPalco(e), peca: p?.id });
+    if (dedos.size === 1) {
+      arrasto = { inicio: noPalco(e), moveu: false, peca: e.button === 0 && p && podeMover(p) ? p : null };
+      if (arrasto.peca && e.target === puxador) arrasto.tamanho = p.tamanho;
+    } else {
+      // o segundo dedo começa uma pinça: na peça escolhida muda o tamanho dela, fora dela aproxima o mapa
+      const [a, b] = dedos.values();
+      const alvo = dedos.size === 2 && [a, b].some((d) => d.peca && d.peca === escolhida) && peca(escolhida);
+      arrasto = alvo ? { moveu: true, peca: alvo, tamanho: alvo.tamanho, abertura: Math.hypot(a.x - b.x, a.y - b.y) || 1 } : null;
+    }
     destino.hidden = true;
     desenharPecas();
   });
@@ -289,14 +307,18 @@ export function abrirTabletop({ mestre, usuario, jogadores }) {
     if (dedos.size === 2) {
       const [, outro] = [...dedos].find(([id]) => id !== e.pointerId);
       const abertura = (d) => Math.hypot(d.x - outro.x, d.y - outro.y) || 1;
-      camera.x += (agora.x - antes.x) / 2;
-      camera.y += (agora.y - antes.y) / 2;
-      aproximar(abertura(agora) / abertura(antes), (agora.x + outro.x) / 2, (agora.y + outro.y) / 2);
+      if (arrasto?.abertura) redimensionar((arrasto.tamanho * abertura(agora)) / arrasto.abertura, true);
+      else {
+        camera.x += (agora.x - antes.x) / 2;
+        camera.y += (agora.y - antes.y) / 2;
+        aproximar(abertura(agora) / abertura(antes), (agora.x + outro.x) / 2, (agora.y + outro.y) / 2);
+      }
     } else if (arrasto) {
       const { inicio, peca: p } = arrasto;
       if (!arrasto.moveu && Math.hypot(agora.x - inicio.x, agora.y - inicio.y) < 5) return;
       arrasto.moveu = true;
-      if (p) arrastarPeca(p, (agora.x - inicio.x) / camera.zoom, (agora.y - inicio.y) / camera.zoom);
+      if (arrasto.tamanho) redimensionar(arrasto.tamanho + (agora.x - inicio.x + agora.y - inicio.y) / 2 / camera.zoom / cena().grade.tamanho);
+      else if (p) arrastarPeca(p, (agora.x - inicio.x) / camera.zoom, (agora.y - inicio.y) / camera.zoom);
       else {
         camera.x += agora.x - antes.x;
         camera.y += agora.y - antes.y;
@@ -304,7 +326,7 @@ export function abrirTabletop({ mestre, usuario, jogadores }) {
         aplicarCamera();
       }
     }
-    dedos.set(e.pointerId, agora);
+    dedos.set(e.pointerId, { ...antes, ...agora });
   });
   function arrastarPeca(p, dx, dy) {
     const { el } = nos.get(p.id) ?? {};
@@ -320,15 +342,38 @@ export function abrirTabletop({ mestre, usuario, jogadores }) {
     situar(destino, { ...arrasto.alvo, tamanho: p.tamanho });
     destino.firstChild.textContent = `${decimal(distancia(origem, arrasto.alvo))} m`;
   }
-  const soltar = (e) => {
-    if (!dedos.delete(e.pointerId) || dedos.size) return;
+  /** Mostra a peça do arrasto no tamanho pedido, em casas. Cresce a partir do canto de cima ou do centro. */
+  function redimensionar(pedido, doCentro = false) {
+    const p = arrasto.peca;
+    const { el } = nos.get(p.id) ?? {};
+    if (!el) return;
+    const lado = cena().grade.tamanho;
+    const livre = limitar(pedido, 0.5, 10); // acompanha o dedo; ao soltar, vale o arredondado
+    const tamanho = ajustarTamanho(pedido);
+    const canto = emPixels(casaDe(p));
+    const recuo = (t) => (doCentro ? ((p.tamanho - t) * lado) / 2 : 0);
+    el.classList.add('no-ar');
+    el.style.left = `${canto.x + recuo(livre)}px`;
+    el.style.top = `${canto.y + recuo(livre)}px`;
+    el.style.width = el.style.height = `${livre * lado}px`;
+    arrasto.alvo = { tamanho, ...encaixar(cena(), canto.x + recuo(tamanho), canto.y + recuo(tamanho), tamanho) };
+    destino.hidden = false;
+    situar(destino, arrasto.alvo);
+    destino.firstChild.textContent = `${decimal(tamanho)} ${tamanho > 1 ? 'casas' : 'casa'}`;
+  }
+  function concluir(vale) {
     const fim = arrasto;
     arrasto = null;
     destino.hidden = true;
+    clearTimeout(fim?.pausa);
     const p = peca(fim?.peca?.id); // a peça pode ter mudado ou saído do mapa durante o arrasto
-    if (p && fim.alvo && e.type === 'pointerup') mover(p, fim.alvo);
+    if (p && fim.alvo && vale) mover(p, fim.alvo);
     else if (fim && !fim.moveu) escolher(p?.id);
     desenharPecas();
+  }
+  const soltar = (e) => {
+    // na pinça da peça, levantar um dos dedos já termina
+    if (dedos.delete(e.pointerId) && (!dedos.size || arrasto?.abertura)) concluir(e.type === 'pointerup');
   };
   palco.addEventListener('pointerup', soltar);
   palco.addEventListener('pointercancel', soltar);
@@ -336,6 +381,16 @@ export function abrirTabletop({ mestre, usuario, jogadores }) {
     if (!cena()) return;
     e.preventDefault();
     const { x, y } = noPalco(e);
+    // pinça no touchpad chega como rolagem com Ctrl; não tem fim, então vale depois de uma pausa
+    const id = e.ctrlKey && e.target.closest('.peca')?.dataset.id;
+    if (arrasto?.pausa || (id && id === escolhida && !arrasto)) {
+      arrasto ??= { moveu: true, peca: peca(id), tamanho: peca(id).tamanho };
+      arrasto.tamanho = limitar(arrasto.tamanho * Math.exp(-e.deltaY * 0.01), 0.5, 10);
+      redimensionar(arrasto.tamanho, true);
+      clearTimeout(arrasto.pausa);
+      arrasto.pausa = setTimeout(() => concluir(true), 350);
+      return;
+    }
     aproximar(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), x, y);
   }, { passive: false });
   palco.addEventListener('dragover', (e) => e.dataTransfer.types.includes('text/token') && e.preventDefault());
@@ -407,7 +462,7 @@ export function abrirTabletop({ mestre, usuario, jogadores }) {
     bloco(
       () => {
         const p = peca(escolhida);
-        return p ? [p.id, p.nome, p.tamanho, p.dono, p.oculta, mestre && jogadores()] : null;
+        return p ? [p.id, p.nome, p.dono, p.oculta, mestre && jogadores()] : null;
       },
       () => {
         const p = peca(escolhida);
@@ -417,10 +472,6 @@ export function abrirTabletop({ mestre, usuario, jogadores }) {
         if (!donos.has(p.dono)) donos.set(p.dono, 'Outro jogador');
         return [
           h('label', { class: 'campo' }, h('span', {}, 'Nome'), h('input', { value: p.nome, maxLength: 60, onchange: (e) => mudar({ nome: e.target.value.trim() || p.nome }) })),
-          campo({ rotulo: 'Tamanho', tipo: 'select', opcoes: TAMANHOS, ler: () => p.tamanho, gravar: (v) => {
-            const tamanho = Number(v);
-            mudar({ tamanho, ...casaDe({ ...peca(p.id), tamanho }) });
-          } }),
           mestre && campo({ rotulo: 'Quem move', tipo: 'select', opcoes: [...donos], ler: () => p.dono, gravar: (dono) => mudar({ dono }) }),
           mestre && campo({ rotulo: 'Oculta', tipo: 'checkbox', ler: () => p.oculta, gravar: (oculta) => mudar({ oculta }) }),
           h('button', { type: 'button', class: 'secundario', onclick: () => tirar(p) }, 'Tirar do mapa'),

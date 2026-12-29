@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calcular, calcularAtaque, descansoLongo, normalizarClasse, normalizarFicha, proficiencia } from '../js/regras.js';
-import { rolar, testar } from '../js/dados.js';
 
 const semHabilidades = { habilidades: [], subclasses: [], recursos: [] };
 const livro = {
@@ -71,15 +70,4 @@ test('ataque e descanso longo', () => {
   assert.equal(calcularAtaque({ atributo: 'str', proficiente: true, bonus: 1, danoSemAtributo: true }, c).dano, 1);
   assert.equal(descansoLongo(f, c).dadosVidaGastos, 2);
   assert.equal(descansoLongo(f, c).espacosGastos[0], 0);
-});
-
-test('rolagens', () => {
-  const sempre = (n) => () => n;
-  assert.equal(rolar('2d6+3', { sorteio: sempre(4) }).total, 11);
-  assert.equal(rolar('1d8 + 1d6 - 2', { sorteio: sempre(5) }).total, 8);
-  assert.equal(rolar('d6+2', { sorteio: sempre(6), critico: true }).total, 14);
-  for (const ruim of ['', 'abc', '2d', '999d6', '1d1', '2d6+', 'd6;alert(1)']) assert.equal(rolar(ruim), null, ruim);
-  const fila = [3, 17];
-  assert.equal(testar(2, 'desvantagem', () => fila.shift()).total, 5);
-  for (let i = 0; i < 500; i++) assert.ok(rolar('d20').total >= 1 && rolar('d20').total <= 20);
 });

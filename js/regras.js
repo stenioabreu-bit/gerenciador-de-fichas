@@ -132,6 +132,8 @@ export const normalizarFicha = objeto({
 export const modificador = (valor) => Math.floor((valor - 10) / 2);
 export const proficiencia = (nivelAtual) => 2 + Math.floor((nivelAtual - 1) / 4);
 export const comSinal = (n) => (n < 0 ? `−${-n}` : `+${n}`);
+/** Soma um bônus a uma expressão de dados: ('1d8', 3) vira '1d8+3'. */
+export const comBonus = (expressao, bonus) => (bonus ? `${expressao}${bonus < 0 ? '-' : '+'}${Math.abs(bonus)}` : expressao);
 export const emMetros = (n) => `${String(n).replace('.', ',')} m`;
 
 /** Junta a ficha com a classe e a raça escolhidas e devolve tudo que é calculado. */
@@ -207,6 +209,20 @@ export const calcularAtaque = (ataque, { mods, prof }) => ({
   acerto: mods[ataque.atributo] + (ataque.proficiente ? prof : 0) + ataque.bonus,
   dano: (ataque.danoSemAtributo ? 0 : mods[ataque.atributo]) + ataque.bonus, // magias e a segunda arma não somam o atributo
 });
+
+/** Tudo que a ficha rola, para o chat achar pelo nome: testes de d20 têm bonus; danos têm expressao. */
+export const rolagensDaFicha = (ficha, calc) => [
+  ...Object.entries(ATRIBUTOS).map(([a, nome]) => ({ nome, bonus: calc.mods[a], atributo: true })),
+  { nome: 'Iniciativa', bonus: calc.mods.dex },
+  ...Object.entries(PERICIAS).map(([id, [nome]]) => ({ nome, bonus: calc.pericias[id] })),
+  ...Object.entries(ATRIBUTOS).map(([a, nome]) => ({ nome: `Resistência de ${nome}`, bonus: calc.salvaguardas[a] })),
+  ...(calc.conjuracao ? [{ nome: 'Ataque mágico', bonus: calc.ataqueMagia }] : []),
+  ...ficha.ataques.flatMap((ataque) => {
+    const { acerto, dano } = calcularAtaque(ataque, calc);
+    const nome = ataque.nome || 'Ataque';
+    return [{ nome: `Ataque com ${nome}`, bonus: acerto }, { nome: `Dano de ${nome}`, expressao: comBonus(ataque.dano, dano) }];
+  }),
+];
 
 /** Mudanças de um descanso longo, para aplicar com Object.assign. */
 export const descansoLongo = (ficha, { pvMaximo }) => ({

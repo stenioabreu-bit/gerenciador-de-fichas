@@ -1,9 +1,8 @@
 // Ponto de entrada: login, lista de fichas, mesa e gravação automática.
-import { criarBandeja, liberarSecreta, rolarExpressao } from './bandeja.js';
 import { conectar, criarChat } from './chat.js';
 import { resumo, telaFicha } from './ficha.js';
 import * as nuvem from './nuvem.js';
-import { calcular, normalizarFicha } from './regras.js';
+import { calcular, normalizarFicha, rolagensDaFicha } from './regras.js';
 import { abrirTabletop } from './tabletop.js';
 import { atualizarTela, aviso, h, janela, montar, tentar } from './tela.js';
 
@@ -19,7 +18,7 @@ let aberta = null;
 let tabletop = null;
 let parar = [];
 
-document.body.append(...criarChat(rolarExpressao, criarBandeja()));
+document.body.append(...criarChat());
 
 // ---------- sessão
 const verificar = nuvem.observarSessao(async (nova) => {
@@ -30,10 +29,9 @@ const verificar = nuvem.observarSessao(async (nova) => {
   aberta = null;
   fecharTabletop();
   livro = LIVRO_VAZIO;
-  liberarSecreta(sessao.estado === 'dentro' && sessao.mestre);
   if (sessao.estado === 'dentro') {
     const semChat = (erro) => tentar(() => Promise.reject(erro), 'O chat não carregou.');
-    parar.push(conectar({ fala: quemFala, rola: () => aberta?.ficha.nome || quemFala() }, semChat));
+    parar.push(conectar({ fala: quemFala, rola: () => aberta?.ficha.nome || quemFala(), rolagens: rolagensPorNome }, semChat));
     navegar();
     const lido = await tentar(nuvem.lerLivro, 'O conteúdo do livro não carregou.');
     if (sessao !== nova) return; // saiu ou trocou de conta enquanto carregava
@@ -45,11 +43,19 @@ const verificar = nuvem.observarSessao(async (nova) => {
   desenhar();
 });
 
-/** Personagem da pessoa (o da ficha aberta ou, para o jogador, o único que tem); sem isso, o primeiro nome dela. */
-function quemFala() {
+// ---------- quem aparece no chat
+/** Ficha da pessoa: a que está aberta ou, para o jogador, a única que ela tem. */
+function minhaFicha() {
   const minhas = (fichas ?? []).filter((f) => f.dono === sessao.usuario.uid);
-  const ficha = minhas.find((f) => f.id === aberta?.id) ?? (!sessao.mestre && minhas.length === 1 ? minhas[0] : null);
-  return ficha?.dados.nome || sessao.usuario.nome.split(' ')[0];
+  return minhas.find((f) => f.id === aberta?.id) ?? (!sessao.mestre && minhas.length === 1 ? minhas[0] : null);
+}
+const quemFala = () => minhaFicha()?.dados.nome || sessao.usuario.nome.split(' ')[0];
+function rolagensPorNome() {
+  if (aberta) return rolagensDaFicha(aberta.ficha, aberta.calc);
+  const registro = minhaFicha();
+  if (!registro) return [];
+  const ficha = normalizarFicha(registro.dados);
+  return rolagensDaFicha(ficha, calcular(ficha, livro));
 }
 
 const entrar = () => tentar(nuvem.entrar, 'Não deu para entrar.');

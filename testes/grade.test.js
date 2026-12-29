@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { casaLivre, distancia, encaixar, gradeInicial, iniciais, nomeLivre } from '../js/grade.js';
+import { ajustarTamanho, casaLivre, distancia, encaixar, gradeInicial, iniciais, nomeLivre } from '../js/grade.js';
 
 const cena = { largura: 1000, altura: 500, grade: { tamanho: 100, x: 0, y: 0 } };
 
@@ -8,6 +8,12 @@ test('peça encaixa na casa mais próxima', () => {
   assert.deepEqual(encaixar(cena, 149, 151), { x: 1, y: 2 });
   assert.deepEqual(encaixar({ ...cena, grade: { tamanho: 100, x: 30, y: -20 } }, 135, 80), { x: 1, y: 1 });
   assert.deepEqual(encaixar(cena, 160, 40, 0.5), { x: 1.5, y: 0.5 });
+});
+
+test('tamanho de meia em meia casa', () => {
+  assert.deepEqual([0.1, 0.7, 1.2, 1.3, 3.8, 99].map(ajustarTamanho), [0.5, 0.5, 1, 1.5, 4, 10]);
+  assert.deepEqual(encaixar(cena, 160, 40, 1.5), { x: 1.5, y: 0.5 });
+  assert.deepEqual(encaixar(cena, 160, 40, 2), { x: 2, y: 0 });
 });
 
 test('peça não sai do mapa', () => {

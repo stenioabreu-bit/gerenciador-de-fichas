@@ -1,8 +1,8 @@
 // Tela da ficha. Recebe ctx = {ficha, calc, livro, homebrew, mudar(caminho, valor), aplicar(mudancas), ...}.
-import { rolarExpressao, rolarTeste } from './bandeja.js';
+import { rolarExpressao, rolarTeste } from './chat.js';
 import { escolher } from './escolher.js';
 import { gerarPdf } from './impressao.js';
-import { ATRIBUTOS, PERICIAS, calcularAtaque, comSinal, descansoLongo, emMetros } from './regras.js';
+import { ATRIBUTOS, PERICIAS, calcularAtaque, comBonus, comSinal, descansoLongo, emMetros } from './regras.js';
 import { aviso, bloco, campo, h, janela } from './tela.js';
 
 export const paragrafos = (texto) => (texto ?? '').split('\n').filter(Boolean).map((t) => h('p', {}, t));
@@ -88,18 +88,18 @@ function pericias({ ctx }) {
     const atuais = ctx.calc.proficientes;
     ctx.mudar('salvaguardas', atuais.includes(a) ? atuais.filter((x) => x !== a) : [...atuais, a]);
   };
-  const linha = (nome, valor, grau, alternar, extra = '') =>
+  const linha = (nome, valor, grau, alternar, extra = '', titulo = nome) =>
     h(
       'li',
       { class: extra },
       h('button', { type: 'button', class: 'grau', 'data-grau': grau, 'aria-label': () => `${nome}: ${GRAUS[grau()]}. Mudar`, onclick: alternar }),
-      h('button', { type: 'button', class: 'rolar', onclick: () => rolarTeste(nome, valor()) }, h('span', {}, nome), h('b', {}, () => comSinal(valor()))),
+      h('button', { type: 'button', class: 'rolar', onclick: () => rolarTeste(titulo, valor()) }, h('span', {}, nome), h('b', {}, () => comSinal(valor()))),
     );
   return h(
     'section',
     { class: 'pericias' },
     h('h3', {}, 'Testes de resistência'),
-    h('ul', {}, Object.entries(ATRIBUTOS).map(([a, nome]) => linha(nome, () => ctx.calc.salvaguardas[a], () => (ctx.calc.proficientes.includes(a) ? 1 : 0), () => alternarSalvaguarda(a)))),
+    h('ul', {}, Object.entries(ATRIBUTOS).map(([a, nome]) => linha(nome, () => ctx.calc.salvaguardas[a], () => (ctx.calc.proficientes.includes(a) ? 1 : 0), () => alternarSalvaguarda(a), '', `Resistência de ${nome}`))),
     h('h3', {}, 'Perícias'),
     bloco(
       () => ctx.calc.classe?.pericias,
@@ -128,7 +128,7 @@ function vida({ ctx, entrada, automatico }) {
   const usarDadoVida = () => {
     const { ficha, calc } = ctx;
     if (ficha.dadosVidaGastos >= ficha.nivel) return aviso('Você já usou todos os dados de vida. Um descanso longo recupera metade.');
-    const r = rolarExpressao('Dado de vida', `1d${calc.dadoVida}${calc.mods.con < 0 ? '-' : '+'}${Math.abs(calc.mods.con)}`);
+    const r = rolarExpressao('Dado de vida', comBonus(`1d${calc.dadoVida}`, calc.mods.con));
     ctx.aplicar({ dadosVidaGastos: ficha.dadosVidaGastos + 1, pv: Math.min(calc.pvMaximo, ficha.pv + Math.max(0, r.total)) });
   };
   const morte = (tipo, rotulo) =>
@@ -173,14 +173,12 @@ function ataques({ ctx, entrada }) {
           const nome = () => atual().nome || 'Ataque';
           const valores = () => calcularAtaque(atual(), ctx.calc);
           const dano = (critico) => () => {
-            const { dano: b } = valores();
-            const expressao = `${atual().dano}${b ? `${b < 0 ? '-' : '+'}${Math.abs(b)}` : ''}`;
-            if (!rolarExpressao(`Dano de ${nome()}`, expressao, critico)) aviso(`Não entendi o dano "${atual().dano}". Use algo como 1d8.`, true);
+            if (!rolarExpressao(`Dano de ${nome()}`, comBonus(atual().dano, valores().dano), critico)) aviso(`Não entendi o dano "${atual().dano}". Use algo como 1d8.`, true);
           };
           return h(
             'div',
             { class: 'ataque' },
-            h('div', { class: 'ataque-rolar' }, h('strong', {}, nome), h('button', { type: 'button', class: 'rolar', onclick: () => rolarTeste(nome(), valores().acerto) }, () => `Atacar ${comSinal(valores().acerto)}`), h('button', { type: 'button', class: 'rolar', onclick: dano(false) }, () => `Dano ${atual().dano}${valores().dano ? comSinal(valores().dano) : ''}`), h('button', { type: 'button', class: 'rolar', onclick: dano(true) }, 'Crítico')),
+            h('div', { class: 'ataque-rolar' }, h('strong', {}, nome), h('button', { type: 'button', class: 'rolar', onclick: () => rolarTeste(`Ataque com ${nome()}`, valores().acerto) }, () => `Atacar ${comSinal(valores().acerto)}`), h('button', { type: 'button', class: 'rolar', onclick: dano(false) }, () => `Dano ${atual().dano}${valores().dano ? comSinal(valores().dano) : ''}`), h('button', { type: 'button', class: 'rolar', onclick: dano(true) }, 'Crítico')),
             h('details', {}, h('summary', {}, () => `Editar${atual().tipo ? ` (${atual().tipo})` : ''}`), h('div', { class: 'linha' }, entrada(`ataques.${i}.nome`, 'Nome'), entrada(`ataques.${i}.atributo`, 'Atributo', { tipo: 'select', opcoes: Object.entries(ATRIBUTOS) }), entrada(`ataques.${i}.dano`, 'Dano'), entrada(`ataques.${i}.tipo`, 'Tipo'), entrada(`ataques.${i}.bonus`, 'Bônus', { tipo: 'number' }), entrada(`ataques.${i}.proficiente`, 'Proficiente', { tipo: 'checkbox' }), entrada(`ataques.${i}.danoSemAtributo`, 'Dano sem atributo (magia)', { tipo: 'checkbox' })), h('button', { type: 'button', class: 'secundario', onclick: () => ctx.mudar('ataques', ctx.ficha.ataques.filter((_, j) => j !== i)) }, 'Remover')),
           );
         }),
