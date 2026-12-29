@@ -1,8 +1,9 @@
 // Ponto de entrada: login, lista de fichas, mesa e gravação automática.
-import { criarBandeja } from './bandeja.js';
+import { conectar, criarBandeja } from './bandeja.js';
 import { resumo, telaFicha } from './ficha.js';
 import * as nuvem from './nuvem.js';
 import { calcular, normalizarFicha } from './regras.js';
+import { abrirTabletop } from './tabletop.js';
 import { atualizarTela, aviso, h, janela, montar, tentar } from './tela.js';
 
 const LIVRO_VAZIO = { classes: [], racas: [], magias: [], antecedentes: [], talentos: [], armas: [] };
@@ -14,6 +15,7 @@ let livro = LIVRO_VAZIO;
 let fichas = null;
 let homebrew = [];
 let aberta = null;
+let tabletop = null;
 let parar = [];
 
 document.body.append(criarBandeja());
@@ -25,12 +27,18 @@ const verificar = nuvem.observarSessao(async (nova) => {
   parar = [];
   fichas = null;
   aberta = null;
+  fecharTabletop();
   livro = LIVRO_VAZIO;
   if (sessao.estado === 'dentro') {
-    desenhar();
-    livro = (await tentar(nuvem.lerLivro, 'O conteúdo do livro não carregou.')) ?? LIVRO_VAZIO;
+    const semRolagens = (erro) => tentar(() => Promise.reject(erro), 'As rolagens da mesa não carregaram.');
+    parar.push(conectar({ mestre: sessao.mestre, nome: () => aberta?.ficha.nome || sessao.usuario.nome.split(' ')[0] }, semRolagens));
+    navegar();
+    const lido = await tentar(nuvem.lerLivro, 'O conteúdo do livro não carregou.');
+    if (sessao !== nova) return; // saiu ou trocou de conta enquanto carregava
+    livro = lido ?? LIVRO_VAZIO;
     const falhou = (erro) => tentar(() => Promise.reject(erro), 'As fichas não carregaram.');
     parar.push(nuvem.observarFichas(receberFichas, falhou), nuvem.observarHomebrew((h) => (homebrew = h), falhou));
+    if (tabletop) return;
   }
   desenhar();
 });
@@ -42,7 +50,7 @@ const TELAS = {
   'sem-mesa': () => porta('Criar a mesa', 'Ninguém criou a mesa ainda. Quem criar vira o mestre e libera os jogadores.', ['Criar mesa como mestre', () => tentar(async () => { await nuvem.criarMesa(); await verificar(); }, 'Não deu para criar a mesa.')]),
   'sem-acesso': () => porta('Falta liberar seu acesso', `Peça ao mestre para liberar ${sessao.usuario.email} e tente de novo.`, ['Tentar de novo', verificar]),
   erro: () => porta('Não deu para abrir a mesa', sessao.erro?.code === 'permission-denied' ? 'O banco recusou o acesso. O mestre precisa publicar as regras do Firestore.' : 'Confira sua conexão e tente de novo.', ['Tentar de novo', verificar]),
-  dentro: () => (aberta ? telaFicha(aberta) : telaInicial()),
+  dentro: () => (tabletop ? tabletop.tela() : aberta ? telaFicha(aberta) : telaInicial()),
 };
 const porta = (titulo, texto, [rotulo, acao]) => h('section', { class: 'porta' }, h('h1', {}, titulo), h('p', {}, texto), h('button', { type: 'button', class: 'principal', onclick: acao }, rotulo));
 
@@ -50,11 +58,18 @@ function desenhar() {
   topo.replaceChildren(
     ...[
       h('a', { href: '#', class: 'marca-app' }, 'Fichas da mesa'),
+      sessao.estado === 'dentro' && h('a', { href: '#tabletop', class: 'secundario', 'aria-current': tabletop ? 'page' : null }, 'Tabletop'),
       sessao.mestre && h('button', { type: 'button', class: 'secundario', onclick: abrirMesa }, 'Mesa'),
-      sessao.usuario && h('button', { type: 'button', class: 'secundario', onclick: () => { gravarAgora(); nuvem.sair(); } }, `Sair (${sessao.usuario.nome.split(' ')[0]})`),
+      sessao.usuario && h('button', { type: 'button', class: 'secundario', onclick: () => { gravarAgora(); nuvem.sair(); } }, 'Sair', h('span', { class: 'quem' }, ` (${sessao.usuario.nome.split(' ')[0]})`)),
     ].filter(Boolean),
   );
+  document.body.classList.toggle('no-tabletop', Boolean(tabletop));
   montar(app, TELAS[sessao.estado]);
+}
+
+function fecharTabletop() {
+  tabletop?.fechar();
+  tabletop = null;
 }
 
 // ---------- lista
@@ -101,7 +116,7 @@ function abrirMesa() {
         aviso('Livro enviado. A mesa inteira já pode usar.');
         if (aberta) aberta.livro = livro;
         recalcular();
-        desenhar();
+        if (!tabletop) desenhar();
       }, 'O livro não foi enviado.');
       e.target.value = '';
     };
@@ -199,6 +214,7 @@ async function gravarAgora() {
 
 function receberFichas(lista) {
   fichas = lista.sort((a, b) => String(a.dados.nome).localeCompare(String(b.dados.nome)));
+  if (tabletop) return atualizarTela();
   if (!aberta) return navegar();
   const remota = fichas.find((f) => f.id === aberta.id);
   if (!remota) {
@@ -226,6 +242,12 @@ function navegar() {
   if (sessao.estado !== 'dentro') return;
   const id = location.hash.slice(1);
   if (aberta && aberta.id !== id) gravarAgora();
+  fecharTabletop();
+  if (id === 'tabletop') {
+    aberta = null;
+    tabletop = abrirTabletop({ mestre: sessao.mestre, usuario: sessao.usuario, jogadores: () => (fichas ?? []).map((f) => [f.dono, f.donoNome]) });
+    return desenhar();
+  }
   aberta = id ? abrir(id) : null;
   if (id && fichas && !aberta) location.hash = '';
   desenhar();

@@ -26,7 +26,6 @@ export function folha({ ficha, calc, livro }, opcoes) {
   const numero = (nome, valor) => h('div', { class: 'p-numero' }, h('b', {}, valor), h('span', {}, nome));
   const item = (x, comTexto) => h('article', { class: 'p-item' }, h('h4', {}, x.nome, x.nivel ? h('small', {}, `nível ${x.nivel}`) : null), comTexto && [paragrafos(x.texto), x.opcoes?.map((o) => h('div', { class: 'p-opcao' }, h('h5', {}, o.nome), paragrafos(o.texto)))]);
   const secao = (titulo, conteudo, classe = '') => (conteudo?.length ? h('section', { class: `p-secao ${classe}` }, h('h2', {}, titulo), conteudo) : null);
-  const antecedente = livro.antecedentes.find((a) => a.nome === ficha.antecedente);
   const talentos = ficha.talentos.map((t) => livro.talentos.find((x) => x.nome === t.nome) ?? t);
   const magias = magiasDaFicha({ ficha, livro });
   const grau = (n) => h('i', { class: `p-grau g${n}` });
@@ -36,7 +35,7 @@ export function folha({ ficha, calc, livro }, opcoes) {
       'header',
       { class: 'p-topo' },
       h('h1', {}, ficha.nome || 'Sem nome'),
-      h('p', {}, [[calc.raca?.nome, calc.subraca?.nome].filter(Boolean).join(', '), [calc.classe?.nome, calc.subclasse?.nome].filter(Boolean).join(', '), `Nível ${ficha.nivel}`, ficha.antecedente, ficha.tendencia, ficha.jogador && `Jogador: ${ficha.jogador}`].filter(Boolean).map((t) => h('span', {}, t))),
+      h('p', {}, [[calc.raca?.nome, calc.subraca?.nome].filter(Boolean).join(', '), [calc.classe?.nome, calc.subclasse?.nome].filter(Boolean).join(', '), `Nível ${ficha.nivel}`, calc.antecedente?.nome, ficha.tendencia, ficha.jogador && `Jogador: ${ficha.jogador}`].filter(Boolean).map((t) => h('span', {}, t))),
     ),
     h(
       'div',
@@ -62,7 +61,7 @@ export function folha({ ficha, calc, livro }, opcoes) {
         ficha.proficiencias && [h('h3', {}, 'Idiomas e proficiências'), paragrafos(ficha.proficiencias)],
       ),
     ),
-    secao('Habilidades', [...calc.daClasse, ...calc.daSubclasse, ...calc.tracos, ...(antecedente?.caracteristica ? [antecedente.caracteristica] : []), ...talentos].map((x) => item(x, opcoes.habilidades)), opcoes.habilidades ? 'p-colunas' : 'p-lista'),
+    secao('Habilidades', [...calc.daClasse, ...calc.daSubclasse, ...calc.tracos, ...calc.doAntecedente, ...talentos].map((x) => item(x, opcoes.habilidades)), opcoes.habilidades ? 'p-colunas' : 'p-lista'),
     magias.length
       ? h(
           'section',

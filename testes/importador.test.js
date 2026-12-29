@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { importar } from '../js/importador.js';
-import { normalizarClasse, normalizarRaca } from '../js/regras.js';
+import { normalizarAntecedente, normalizarClasse, normalizarRaca } from '../js/regras.js';
 
 // Página inventada, com a mesma estrutura das do D&D Wiki.
 const ord = (n) => `${n}${{ 1: 'st', 2: 'nd', 3: 'rd' }[n] ?? 'th'}`;
@@ -53,6 +53,36 @@ test('raça com sub-raças', () => {
   assert.deepEqual(avisos, []);
 });
 
+const antecedenteHtml = (pericias) => `<div class="mw-parser-output"><div id="toc"><h2>Contents</h2><ul><li>1.1 Feature: Free Tea</li></ul></div><h2>Tea Seller</h2><p>You sold tea.</p>
+<p><b>Skill Proficiencies:</b> ${pericias}</p><p><b>Tool Proficiencies:</b> Teapot</p><p><b>Languages:</b> Any one</p><p><b>Equipment:</b> One of:</p><ul><li>a kettle</li><li>a cup</li></ul>
+<h3>Blend</h3><table><tr><th>d6</th><th>Blend</th></tr><tr><td>1</td><td>Black</td></tr></table>
+<h3>Feature: Free Tea</h3><p>Everyone gives you tea.</p><h4>Alternate Feature: Hot Water</h4><p>You find water.</p>
+<h3>Suggested Characteristics</h3><p>Calm people.</p><p>&lt;vote type=1/&gt;</p><p>Back to Main Page</p><h2>Navigation menu</h2><h3>Search</h3><p>x</p></div>`;
+
+test('antecedente em HTML', () => {
+  const { antecedente, avisos } = importar('antecedente', { html: antecedenteHtml('<a>Persuasion</a> and <a>Sleight of Hand</a>') }, 'Tea Seller');
+  const a = normalizarAntecedente(antecedente);
+  assert.deepEqual([a.nome, a.pericias, a.periciasLivre], ['Tea Seller', ['persuasion', 'sleight-of-hand'], '']);
+  assert.deepEqual([a.ferramentas, a.idiomas, a.equipamento], ['Teapot', 'Any one', 'One of:\na kettle\na cup']);
+  assert.deepEqual(a.caracteristicas, [{ nome: 'Free Tea', texto: 'Everyone gives you tea.' }, { nome: 'Hot Water (alternativa)', texto: 'You find water.' }]);
+  assert.deepEqual(a.sugestoes, [{ nome: 'Blend', texto: 'd6 | Blend\n1 | Black' }, { nome: 'Suggested Characteristics', texto: 'Calm people.' }]);
+  assert.deepEqual(avisos, []);
+});
+
+test('perícias de antecedente com escolha', () => {
+  const ler = (pericias) => (({ pericias: p, periciasLivre }) => [p, Boolean(periciasLivre)])(importar('antecedente', { html: antecedenteHtml(pericias) }).antecedente);
+  assert.deepEqual(ler('Athletics, and Persuasion or Performance'), [['athletics'], true]);
+  assert.deepEqual(ler('Arcana, History, or Religion'), [[], true]);
+  assert.deepEqual(ler('Choose two from Arcana and History'), [[], true]);
+});
+
+test('antecedente em texto puro', () => {
+  const texto = ['Tea Seller', 'Skill Proficiencies: Persuasion, Insight', 'Tool Proficiencies: Teapot', 'Feature: Free Tea', 'Everyone gives you tea.', 'Suggested Characteristics', 'd8\tPersonality Trait', '1\tCalm.', 'Back to Main Page', 'x'].join('\n');
+  const { antecedente: a } = importar('antecedente', { texto }, 'Tea Seller');
+  assert.deepEqual([a.pericias, a.ferramentas], [['insight', 'persuasion'], 'Teapot']);
+  assert.deepEqual([a.caracteristicas, a.sugestoes.length], [[{ nome: 'Free Tea', texto: 'Everyone gives you tea.' }], 1]);
+});
+
 test('página sem nada útil vira rascunho com avisos, sem quebrar', () => {
-  for (const tipo of ['classe', 'raca']) for (const entrada of [{ html: '<p>oi' }, { texto: '' }, { html: '<table><tr><td>' }]) assert.ok(importar(tipo, entrada).avisos.length);
+  for (const tipo of ['classe', 'raca', 'antecedente']) for (const entrada of [{ html: '<p>oi' }, { texto: '' }, { html: '<table><tr><td>' }]) assert.ok(importar(tipo, entrada).avisos.length);
 });

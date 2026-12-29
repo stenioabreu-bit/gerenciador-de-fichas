@@ -1,4 +1,4 @@
-// Transforma uma página do D&D Wiki, copiada e colada, num rascunho de classe ou raça.
+// Transforma uma página do D&D Wiki, copiada e colada, num rascunho de classe, raça ou antecedente.
 // Trabalha só com texto: nada do HTML colado é inserido na página.
 import { PERICIAS } from './regras.js';
 
@@ -139,7 +139,7 @@ export function textoParaBlocos(texto) {
   const conhecidos = new Set(lerTabela(blocos)?.habilidades.keys() ?? []);
   return blocos.map((b, i) => {
     if (b.tipo !== 'linha') return b;
-    if (/^(class features|.{2,40} traits)$/i.test(b.texto)) return { tipo: 'titulo', nivel: 3, texto: b.texto };
+    if (/^(class features|.{2,40} traits|suggested characteristics|(alternate |variant |optional )?feature: .{2,80})$/i.test(b.texto)) return { tipo: 'titulo', nivel: 3, texto: b.texto };
     if (FIM.test(b.texto)) return { tipo: 'titulo', nivel: 2, texto: b.texto };
     if (conhecidos.has(chave(b.texto))) return { tipo: 'titulo', nivel: 4, texto: b.texto };
     const proximo = blocos[i + 1];
@@ -196,6 +196,7 @@ function secoesDe(blocos) {
   return secoes;
 }
 
+const periciasEm = (t) => Object.keys(PERICIAS).filter((id) => new RegExp(id.replaceAll('-', '[ -]').replace('sleight', 'sl[ei]+ght'), 'i').test(t));
 const atributosEm = (t) => Object.keys(INGLES).filter((a) => new RegExp(INGLES[a], 'i').test(t));
 
 export function interpretarClasse(blocos, nomeSugerido = '') {
@@ -214,7 +215,7 @@ export function interpretarClasse(blocos, nomeSugerido = '') {
     return '';
   };
   const pericias = campo('Skills');
-  const nomesPericias = Object.keys(PERICIAS).filter((id) => new RegExp(id.replaceAll('-', '[ -]').replace('sleight', 'sl[ei]+ght'), 'i').test(pericias));
+  const nomesPericias = periciasEm(pericias);
   const quantas = /\b(one|two|three|four|five|six|\d)\b/i.exec(pericias)?.[1].toLowerCase();
 
   const iEquip = corpo.findIndex((b) => /^equipment$/i.test(b.texto ?? ''));
@@ -358,9 +359,60 @@ export function interpretarRaca(blocos, nomeSugerido = '') {
   };
 }
 
+/** "Athletics, and Persuasion or Performance": Athletics é certa, o resto o jogador escolhe. */
+function lerPericias(t) {
+  const partes = t.split(/[,;]|\band\b/i).map((p) => p.trim()).filter(Boolean);
+  const tudoLivre = /\b(choose|choice|any|either|one of|two of|(one|two|three) skills?)\b/i.test(t) || partes.some((p) => /^or\b/i.test(p));
+  const certas = tudoLivre ? [] : periciasEm(partes.filter((p) => !/\bor\b/i.test(p)).join(', '));
+  return { pericias: certas, periciasLivre: tudoLivre || /\bor\b/i.test(t) ? t : '' };
+}
+
+export function interpretarAntecedente(blocos, nomeSugerido = '') {
+  const fim = blocos.findIndex((b) => /^(<vote|back to main page|retrieved from|navigation menu)/i.test(b.texto ?? ''));
+  const corpo = blocos.slice(0, fim < 0 ? undefined : fim);
+  const ROTULO = /^(skill|tool|language|equipment)s?(?: proficienc(?:y|ies))?\s*:\s*/i;
+  const inicio = corpo.findIndex((b) => b.tipo === 'linha' && ROTULO.test(b.texto));
+  const depois = corpo.slice(Math.max(0, inicio));
+
+  // os campos vêm antes do primeiro título; uma lista logo abaixo continua o campo
+  const campos = {};
+  let atual = '';
+  for (const b of inicio < 0 ? [] : depois) {
+    if (b.tipo === 'titulo') break;
+    const texto = textoDe([b]);
+    const nome = ROTULO.exec(texto)?.[1].toLowerCase();
+    if (nome) campos[(atual = nome)] = texto.replace(ROTULO, '');
+    else if (b.rotulo) atual = '';
+    else if (atual) campos[atual] = `${campos[atual]}\n${texto}`.trim();
+  }
+
+  const caracteristicas = [];
+  const sugestoes = [];
+  let ultima = null;
+  for (const s of secoesDe(depois)) {
+    const texto = textoDe(s.blocos);
+    const [, alternativa, nome] = /^(alternate |variant |optional )?feature\b\s*[:–—-]?\s*(.*)$/i.exec(s.titulo) ?? [];
+    if (nome !== undefined) caracteristicas.push((ultima = { nivel: s.nivel, nome: `${nome || 'Feature'}${alternativa ? ' (alternativa)' : ''}`, texto }));
+    else if (ultima && s.nivel > ultima.nivel) ultima.texto += `\n${s.titulo}\n${texto}`;
+    else if (texto) sugestoes.push((ultima = { nivel: s.nivel, nome: s.titulo, texto }));
+  }
+  const limpar = (lista) => lista.map(({ nome, texto }) => ({ nome, texto: texto.trim() }));
+  const { pericias, periciasLivre } = lerPericias(campos.skill ?? '');
+  return {
+    antecedente: { nome: nomeSugerido, pericias, periciasLivre, ferramentas: campos.tool ?? '', idiomas: campos.language ?? '', equipamento: campos.equipment ?? '', caracteristicas: limpar(caracteristicas), sugestoes: limpar(sugestoes) },
+    avisos: [
+      periciasLivre && `Perícias à escolha: ${periciasLivre} Marque abaixo as escolhidas.`,
+      !pericias.length && !periciasLivre && 'Perícias não encontradas.',
+      !caracteristicas.length && 'Característica do antecedente não encontrada.',
+    ].filter(Boolean),
+  };
+}
+
+const INTERPRETAR = { classe: interpretarClasse, raca: interpretarRaca, antecedente: interpretarAntecedente };
+
 /** Entrada única: recebe o que veio da área de transferência. */
 export function importar(tipo, { html, texto }, nome) {
   const blocos = html ? htmlParaBlocos(html) : textoParaBlocos(texto);
-  return tipo === 'classe' ? interpretarClasse(blocos, nome) : interpretarRaca(blocos, nome);
+  return INTERPRETAR[tipo](blocos, nome);
 }
 

@@ -182,6 +182,15 @@ input[type='checkbox'] {
 .secundario:hover {
   border-color: var(--tinta);
 }
+a.secundario {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+a.secundario[aria-current] {
+  border-color: var(--tinta);
+  font-weight: 700;
+}
 .rolar {
   border-color: transparent;
   background: #f3e6ea;
@@ -229,6 +238,7 @@ input[type='checkbox'] {
 /* ---------- página */
 #topo {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem clamp(0.75rem, 3vw, 2rem);
@@ -755,6 +765,344 @@ details > :not(summary) + * {
   display: none;
 }
 
+/* ---------- tabletop */
+[hidden] {
+  display: none !important;
+}
+.no-tabletop {
+  height: 100dvh;
+  overflow: hidden;
+}
+.no-tabletop #app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+}
+.no-tabletop #app > * + * {
+  margin-top: 0;
+}
+.barra-tabletop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem clamp(0.75rem, 3vw, 2rem);
+}
+.barra-tabletop select {
+  width: 16rem;
+  max-width: 100%;
+  min-height: 2.5rem;
+}
+.barra-tabletop > :empty {
+  display: none;
+}
+.barra-tabletop > :last-child {
+  margin-left: auto;
+}
+.arquivo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+.arquivo input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.arquivo:focus-within {
+  outline: 3px solid var(--caneta);
+  outline-offset: 2px;
+}
+.mesa-tabletop {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.palco {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  background: #0b2620;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.palco:active {
+  cursor: grabbing;
+}
+.situacao {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  color: #dde4e1;
+  font-size: 1.25rem;
+  text-align: center;
+  pointer-events: none;
+}
+.plano {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: #16382f;
+  transform-origin: 0 0;
+}
+.plano > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.linhas-grade {
+  position: absolute;
+  inset: 0;
+  --risco: calc(1px / var(--zoom));
+  --cor: rgb(255 255 255 / 0.4);
+  background: linear-gradient(to right, var(--cor) var(--risco), transparent 0) var(--inicio) / var(--casa) var(--casa), linear-gradient(to bottom, var(--cor) var(--risco), transparent 0) var(--inicio) / var(--casa) var(--casa);
+}
+.linhas-grade[data-linhas='escuras'] {
+  --cor: rgb(0 0 0 / 0.5);
+}
+.linhas-grade[data-linhas='nenhuma'] {
+  display: none;
+}
+.peca {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: inherit;
+  transition: left 0.25s, top 0.25s;
+}
+.peca.minha {
+  cursor: grab;
+}
+.peca.no-ar {
+  z-index: 20 !important;
+  transition: none;
+  filter: drop-shadow(0 calc(6px / var(--zoom)) calc(6px / var(--zoom)) rgb(0 0 0 / 0.6));
+}
+.figura {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  container-type: size;
+}
+.figura:not(:has(img)) {
+  background: var(--feltro);
+}
+.figura span {
+  color: #fff;
+  font: 700 50cqmin / 1 var(--titulo);
+}
+.figura img {
+  width: 96%;
+  height: 96%;
+  object-fit: contain;
+}
+.peca.oculta .figura {
+  opacity: 0.5;
+  outline: calc(2px / var(--zoom)) dashed #fff;
+}
+.peca.escolhida .figura {
+  box-shadow: 0 0 0 calc(3px / var(--zoom)) #fff, 0 0 0 calc(6px / var(--zoom)) var(--caneta);
+}
+.nome-peca {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  max-width: calc(140px / var(--zoom));
+  padding: 0 calc(5px / var(--zoom));
+  overflow: hidden;
+  transform: translateX(-50%);
+  border-radius: calc(3px / var(--zoom));
+  background: rgb(11 38 32 / 0.8);
+  color: #fff;
+  font: 500 calc(13px / var(--zoom)) / 1.35 var(--texto);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.longe .peca:not(.escolhida, .no-ar, :hover) .nome-peca {
+  display: none;
+}
+.destino {
+  position: absolute;
+  outline: calc(2px / var(--zoom)) solid var(--latao);
+  background: rgb(217 164 65 / 0.3);
+}
+.destino span {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  padding: 0 calc(6px / var(--zoom));
+  transform: translate(-50%, calc(-6px / var(--zoom)));
+  border-radius: calc(3px / var(--zoom));
+  background: var(--latao);
+  color: #2b0711;
+  font: 800 calc(15px / var(--zoom)) / 1.4 var(--texto);
+  white-space: nowrap;
+}
+.flutuante {
+  position: absolute;
+  z-index: 1;
+  cursor: auto;
+  user-select: auto;
+}
+.zoom {
+  top: 0.75rem;
+  right: 0.75rem;
+  display: flex;
+}
+.zoom button {
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.6rem;
+  border: 0;
+  background: var(--folha);
+  font-weight: 700;
+}
+.zoom button + button {
+  border-left: 1.5px solid var(--linha);
+}
+.barra-peca {
+  bottom: 0.75rem;
+  left: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 1rem;
+  width: max-content;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.6rem 0.9rem;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background: var(--folha);
+}
+.barra-peca:empty {
+  display: none;
+}
+.barra-peca .campo {
+  flex: 1 1 8rem;
+}
+.painel {
+  width: 20rem;
+  padding: 1rem;
+  overflow-y: auto;
+}
+.painel section,
+.painel section > * + *,
+.painel .tokens {
+  margin-top: 0.75rem;
+}
+.painel section > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.painel > div > section {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1.5px solid var(--linha);
+}
+.tokens {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
+  gap: 0.75rem 0.5rem;
+}
+.tokens li {
+  position: relative;
+}
+.token {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.token:hover {
+  background: #eef3f1;
+}
+.token img {
+  width: 4rem;
+  height: 4rem;
+  object-fit: contain;
+}
+.tokens .apagar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--folha);
+  font-size: 1.25rem;
+}
+@media (hover: hover) {
+  .tokens li:not(:hover, :focus-within) .apagar {
+    opacity: 0;
+  }
+}
+
+.criador {
+  display: grid;
+  grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+  gap: 1.5rem;
+}
+.previa canvas {
+  display: block;
+  width: 100%;
+  background: repeating-conic-gradient(#e6ebe9 0 25%, #fff 0 50%) 0 0 / 24px 24px;
+  cursor: grab;
+  touch-action: none;
+}
+.opcoes-token {
+  display: grid;
+  gap: 0.75rem;
+}
+input[type='range'] {
+  padding: 0;
+  border: 0;
+  accent-color: var(--caneta);
+}
+input[type='color'] {
+  width: 2.5rem;
+  height: 2.25rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+.amostras {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.amostras button {
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 3px solid var(--folha);
+  border-radius: 50%;
+  background: var(--cor);
+}
+.amostras button[aria-pressed='true'] {
+  box-shadow: 0 0 0 3px var(--caneta);
+}
+
 /* ---------- bandeja de dados */
 .bandeja {
   position: sticky;
@@ -852,6 +1200,35 @@ details > :not(summary) + * {
   color: #f0d9df;
   font-size: 0.95rem;
 }
+/* rolagens dos outros, que passam por alguns segundos acima da bandeja */
+.chegando {
+  position: absolute;
+  right: clamp(0.75rem, 3vw, 2rem);
+  bottom: calc(100% + 0.9rem);
+  display: grid;
+  justify-items: end;
+  gap: 0.4rem;
+  pointer-events: none;
+}
+.chegando li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: min(24rem, 100vw - 1.5rem);
+  padding: 0.35rem 0.9rem 0.35rem 0.35rem;
+  border-radius: 4px;
+  background: var(--feltro);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+}
+.chegando .total {
+  min-width: 3rem;
+  height: 2.75rem;
+  font-size: 1.6rem;
+}
+.ajustes {
+  display: flex;
+  gap: 0.5rem;
+}
 .dados {
   display: flex;
 }
@@ -908,6 +1285,18 @@ details > :not(summary) + * {
   color: var(--feltro);
   font-weight: 700;
 }
+.secreta {
+  padding: 0 0.7rem;
+  border: 1.5px solid #a9566b;
+  border-radius: 4px;
+  background: none;
+  color: #fff;
+}
+.secreta[aria-pressed='true'] {
+  background: var(--latao);
+  color: #2b0711;
+  font-weight: 700;
+}
 .livre {
   display: flex;
   gap: 0.5rem;
@@ -941,7 +1330,7 @@ details > :not(summary) + * {
   .bandeja {
     grid-template-columns: 1fr auto;
   }
-  .modo,
+  .ajustes,
   .dados {
     justify-self: end;
   }
@@ -968,10 +1357,48 @@ details > :not(summary) + * {
   .explicacao span {
     -webkit-line-clamp: 1;
   }
-  .modo,
+  .ajustes,
   .dados {
     justify-self: stretch;
     justify-content: space-between;
+  }
+  .modo {
+    flex: 1;
+  }
+  .modo button,
+  .secreta {
+    padding: 0 0.4rem;
+  }
+  .marca-app {
+    font-size: 1.25rem;
+  }
+  .quem {
+    display: none;
+  }
+  #topo .secundario,
+  .barra-tabletop .principal,
+  .barra-tabletop .secundario {
+    padding-inline: 0.6rem;
+  }
+  .mesa-tabletop {
+    flex-direction: column;
+  }
+  .painel {
+    width: auto;
+    max-height: 45%;
+  }
+  .barra-tabletop > :first-child {
+    flex: 1 1 100%;
+  }
+  .barra-tabletop select {
+    width: 100%;
+  }
+  .criador {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .previa canvas {
+    max-width: 16rem;
+    margin: 0 auto;
   }
   .modo button {
     flex: 1;

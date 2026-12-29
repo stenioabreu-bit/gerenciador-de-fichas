@@ -1,16 +1,27 @@
 // Substitui js/nuvem.js nos testes de tela: mesmas funções, sem login nem rede.
 // ?papel=jogador|fora|sem-mesa|sem-acesso muda quem está usando; ?vazio começa sem fichas nem livro.
+// ?sala=x liga as abas abertas com a mesma sala, para testar mestre e jogador ao mesmo tempo.
 const parametros = new URLSearchParams(location.search);
 const papel = parametros.get('papel') ?? 'mestre';
-const usuario = { uid: papel, nome: 'Pessoa de Teste', email: 'teste@example.com' };
+const sala = parametros.get('sala');
+const usuario = { uid: papel, nome: papel === 'jogador' ? 'Jogador de Teste' : 'Pessoa de Teste', email: 'teste@example.com' };
 const mestre = papel === 'mestre';
 const ESTADOS = { mestre: 'dentro', jogador: 'dentro' };
 
-const copia = (x) => JSON.parse(JSON.stringify(x));
-const colecao = (inicial) => {
+const copia = structuredClone;
+const colecao = (inicial, nome) => {
   let itens = inicial;
   const ouvintes = new Set();
   const avisar = () => ouvintes.forEach((f) => f(copia(itens)));
+  const canal = sala && nome && new BroadcastChannel(`${sala} ${nome}`);
+  if (canal) {
+    canal.onmessage = ({ data }) => {
+      if (data === 'cheguei') return itens.length && canal.postMessage(itens);
+      itens = data;
+      avisar();
+    };
+    canal.postMessage('cheguei');
+  }
   return {
     observar(f) {
       ouvintes.add(f);
@@ -19,18 +30,24 @@ const colecao = (inicial) => {
     },
     mudar(f) {
       itens = f(itens) ?? itens;
+      canal?.postMessage(itens);
       setTimeout(avisar);
       return Promise.resolve();
     },
     ver: () => copia(itens),
   };
 };
-const fichas = colecao([]);
-const homebrew = colecao([]);
+const fichas = colecao([], 'fichas');
+const homebrew = colecao([], 'homebrew');
 const membros = colecao(['jogador@example.com']);
+const rolagens = colecao([], 'rolagens');
+const atual = colecao([], 'atual');
+const cenas = colecao([], 'cenas');
+const pecas = colecao([], 'pecas');
+const tokens = colecao([], 'tokens');
 let livro = null;
 
-window.nuvemFalsa = { fichas, homebrew, membros }; // o teste usa isto para simular outra pessoa mudando algo
+window.nuvemFalsa = { fichas, homebrew, membros, rolagens, atual, cenas, pecas, tokens }; // o teste usa isto para simular outra pessoa mudando algo
 
 export function observarSessao(avisar) {
   const verificar = () => Promise.resolve(avisar({ estado: ESTADOS[papel] ?? papel, usuario: papel === 'fora' ? undefined : usuario, mestre }));
@@ -45,7 +62,8 @@ export const observarMembros = membros.observar;
 export const liberarMembro = (email) => membros.mudar((l) => [...l, email.trim().toLowerCase()]);
 export const removerMembro = (email) => membros.mudar((l) => l.filter((m) => m !== email));
 
-export const observarFichas = fichas.observar;
+const minhas = (l) => l.filter((x) => mestre || x.dono === usuario.uid);
+export const observarFichas = (f) => fichas.observar((l) => f(minhas(l)));
 export const criarFicha = (ficha) => {
   const id = crypto.randomUUID();
   return { id, pronto: fichas.mudar((l) => [...l, { id, dono: usuario.uid, donoNome: usuario.nome, dados: copia(ficha) }]) };
@@ -56,6 +74,45 @@ export const apagarFicha = (id) => fichas.mudar((l) => l.filter((f) => f.id !== 
 export const observarHomebrew = homebrew.observar;
 export const salvarHomebrew = (tipo, conteudo) => homebrew.mudar((l) => [...l, { id: crypto.randomUUID(), tipo, meu: true, conteudo: copia(conteudo) }]);
 export const apagarHomebrew = (id) => homebrew.mudar((l) => l.filter((h) => h.id !== id));
+
+export const observarRolagens = (avisar) => {
+  let aoVivo = false;
+  return rolagens.observar((l) => {
+    avisar(l.slice(-30).reverse(), aoVivo);
+    aoVivo = true;
+  });
+};
+export const publicarRolagem = (rolagem) => {
+  const id = crypto.randomUUID();
+  return { id, pronto: rolagens.mudar((l) => [...l, { ...rolagem, id, dono: usuario.uid, quando: Date.now() }]) };
+};
+
+export const observarCenaAtual = (avisar) => atual.observar(([id]) => avisar(id ?? null));
+export const mostrarCena = (id) => atual.mudar(() => [id]);
+export const observarCenas = cenas.observar;
+export const observarCena = (id, avisar) => cenas.observar((l) => avisar(l.find((c) => c.id === id) ?? null));
+export const criarCena = async (cena, imagem) => {
+  const id = crypto.randomUUID();
+  await cenas.mudar((l) => [...l, { ...cena, id, imagem }]);
+  return id;
+};
+export const mudarCena = (id, mudancas) => cenas.mudar((l) => l.map((c) => (c.id === id ? { ...c, ...copia(mudancas) } : c)));
+export const apagarCena = ({ id }) => cenas.mudar((l) => l.filter((c) => c.id !== id));
+export const lerImagemCena = async ({ id }) => cenas.ver().find((c) => c.id === id).imagem;
+
+export const observarPecas = (cena, avisar) => pecas.observar((l) => avisar(l.filter((p) => p.cena === cena && (mestre || !p.oculta)).map(({ cena: _, ...p }) => p)));
+export const criarPeca = (cena, peca) => pecas.mudar((l) => [...l, { ...peca, id: crypto.randomUUID(), cena }]);
+export const mudarPeca = (cena, id, mudancas) => pecas.mudar((l) => l.map((p) => (p.id === id ? { ...p, ...mudancas } : p)));
+export const apagarPeca = (cena, id) => pecas.mudar((l) => l.filter((p) => p.id !== id));
+
+export const observarTokens = (avisar) => tokens.observar((l) => avisar(minhas(l)));
+export const lerImagemToken = async (id) => {
+  const achar = () => tokens.ver().find((t) => t.id === id)?.imagem;
+  if (!achar()) await new Promise((pronto) => setTimeout(pronto, 500)); // a outra aba ainda pode estar mandando
+  return achar() ?? null;
+};
+export const criarToken = (token, imagem) => tokens.mudar((l) => [...l, { ...token, id: crypto.randomUUID(), dono: usuario.uid, imagem }]);
+export const apagarToken = (id) => tokens.mudar((l) => l.filter((t) => t.id !== id));
 
 export async function lerLivro() {
   if (!livro && !parametros.has('vazio')) livro = await fetch('/privado/livro.json').then((r) => (r.ok ? r.json() : null));

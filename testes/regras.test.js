@@ -42,6 +42,17 @@ test('valores escritos à mão vencem os calculados', () => {
   assert.equal(calcular({ ...f, ca: 18 }, livro).ca, 18);
 });
 
+test('antecedente do livro, homebrew e no formato antigo da ficha', () => {
+  const comAntecedentes = { ...livro, antecedentes: [{ nome: 'Órfão', pericias: ['stealth'], caracteristica: { nome: 'Segredos da Cidade', texto: 'x' } }] };
+  const antiga = normalizarFicha({ antecedente: 'Órfão' });
+  assert.deepEqual(antiga.antecedente, { id: 'Órfão', homebrew: null });
+  assert.equal(calcular(antiga, comAntecedentes).doAntecedente[0].nome, 'Segredos da Cidade');
+  assert.deepEqual(normalizarFicha(antiga).antecedente, antiga.antecedente);
+  const wiki = normalizarFicha({ antecedente: { homebrew: { nome: 'Tea Seller', caracteristicas: [{ nome: 'Free Tea', texto: 'y' }] } } });
+  assert.deepEqual([calcular(wiki, livro).antecedente.nome, calcular(wiki, livro).doAntecedente[0].nome], ['Tea Seller', 'Free Tea']);
+  assert.deepEqual(calcular(normalizarFicha({}), livro).doAntecedente, []);
+});
+
 test('ficha vazia calcula sem classe nem raça', () => assert.equal(calcular(normalizarFicha({}), { classes: [], racas: [] }).pvMaximo, 8));
 
 test('dados inválidos são descartados', () => {

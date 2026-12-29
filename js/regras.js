@@ -78,7 +78,19 @@ export const normalizarRaca = objeto({
   subracas: lista(objeto({ id: texto, nome: texto, bonus, deslocamento: metros, tracos: itens })),
 });
 
-// Classe e raça são {id} (livro) ou {homebrew} (cópia completa, para a ficha não depender da página).
+export const normalizarAntecedente = objeto({
+  nome: texto,
+  url: link,
+  pericias: varios(Object.keys(PERICIAS)),
+  periciasLivre: texto,
+  ferramentas: texto,
+  idiomas: texto,
+  equipamento: texto,
+  caracteristicas: itens,
+  sugestoes: itens, // tabelas de especialização e personalidade
+});
+
+// Classe, raça e antecedente são {id} (livro) ou {homebrew} (cópia completa, para a ficha não depender da página).
 const escolha = (normalizar) => objeto({ id: texto, homebrew: (v) => (v && typeof v === 'object' ? normalizar(v) : null) });
 
 export const normalizarFicha = objeto({
@@ -89,7 +101,7 @@ export const normalizarFicha = objeto({
   subclasse: texto,
   raca: escolha(normalizarRaca),
   subraca: texto,
-  antecedente: texto,
+  antecedente: (v) => escolha(normalizarAntecedente)(typeof v === 'string' ? { id: v } : v), // id = nome no livro
   tendencia: texto,
   xp: numero(0, 1e7, 0),
   inspiracao: logico,
@@ -126,6 +138,7 @@ export const emMetros = (n) => `${String(n).replace('.', ',')} m`;
 export function calcular(ficha, livro) {
   const classe = ficha.classe.homebrew ?? livro.classes.find((c) => c.id === ficha.classe.id) ?? null;
   const raca = ficha.raca.homebrew ?? livro.racas.find((r) => r.id === ficha.raca.id) ?? null;
+  const antecedente = ficha.antecedente.homebrew ?? livro.antecedentes?.find((a) => a.nome === ficha.antecedente.id) ?? null;
   const subclasse = classe?.subclasses.find((s) => s.id === ficha.subclasse) ?? null;
   const subraca = raca?.subracas.find((s) => s.id === ficha.subraca) ?? null;
   const porAtributo = (valor) => Object.fromEntries(CHAVES.map((a) => [a, valor(a)]));
@@ -162,6 +175,7 @@ export function calcular(ficha, livro) {
     raca,
     subclasse,
     subraca,
+    antecedente,
     prof,
     bonusRacial,
     totais,
@@ -172,6 +186,7 @@ export function calcular(ficha, livro) {
     tracos,
     daClasse,
     daSubclasse,
+    doAntecedente: antecedente?.caracteristicas ?? [antecedente?.caracteristica].filter(Boolean),
     dadoVida,
     pvCalculado,
     pvMaximo: ficha.pvMaximo ?? pvCalculado,

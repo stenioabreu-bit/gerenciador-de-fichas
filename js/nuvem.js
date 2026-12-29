@@ -2,14 +2,15 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import { GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {
-  addDoc, collection, deleteDoc, doc, getDoc, getDocs, initializeFirestore, onSnapshot, persistentLocalCache, persistentMultipleTabManager,
-  query, serverTimestamp, setDoc, updateDoc, where,
+  Bytes, addDoc, collection, deleteDoc, doc, getDoc, getDocFromCache, getDocs, initializeFirestore, limit, onSnapshot, orderBy, persistentLocalCache,
+  persistentMultipleTabManager, query, serverTimestamp, setDoc, updateDoc, where,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { firebaseConfig } from './config.js';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+const TAMANHO_PARTE = 900_000; // um documento do Firestore aceita até 1 MiB
 const PARTES_LIVRO = ['classes', 'racas', 'magias', 'antecedentes', 'talentos', 'armas'];
 
 // O Firestore não aceita listas dentro de listas, então cada campo da ficha é gravado como JSON.
@@ -99,3 +100,95 @@ export async function enviarLivro(livro) {
   if (!PARTES_LIVRO.every((p) => Array.isArray(livro?.[p]) && livro[p].length)) throw new Error('Este arquivo não é o conteúdo do livro.');
   await Promise.all(PARTES_LIVRO.map((p) => setDoc(doc(db, 'livro', p), { json: JSON.stringify(livro[p]) })));
 }
+
+/** Últimas rolagens da mesa. aoVivo é false enquanto a lista ainda está sendo carregada. */
+export const observarRolagens = (avisar, falhar) => {
+  let aoVivo = false;
+  return onSnapshot(
+    query(collection(db, 'rolagens'), orderBy('quando', 'desc'), limit(30)),
+    { includeMetadataChanges: true },
+    (s) => {
+      avisar(
+        s.docs.map((d) => {
+          const { quando, ...rolagem } = d.data({ serverTimestamps: 'estimate' });
+          return { ...rolagem, id: d.id, quando: quando.toMillis() };
+        }),
+        aoVivo,
+      );
+      aoVivo ||= !s.metadata.fromCache;
+    },
+    falhar,
+  );
+};
+export const publicarRolagem = (rolagem) => {
+  const nova = doc(collection(db, 'rolagens'));
+  return { id: nova.id, pronto: setDoc(nova, { ...rolagem, dono: usuario.uid, quando: serverTimestamp() }) };
+};
+
+// ---------- tabletop
+// As imagens ficam no próprio Firestore, em partes: o Storage do Firebase exige plano pago.
+// Elas nunca mudam depois de criadas, então o que já está no navegador não é baixado de novo.
+const lerFixo = (referencia) => getDocFromCache(referencia).catch(() => getDoc(referencia));
+const paraBytes = async (imagem) => new Uint8Array(await imagem.arrayBuffer());
+const parteDaCena = (id, n) => doc(db, 'cenas', id, 'partes', String(n));
+const lerCena = (d) => ({ ...d.data(), id: d.id });
+const lerToken = (d) => {
+  const { imagem, tipo, ...token } = d.data();
+  return { ...token, id: d.id, imagem: new Blob([imagem.toUint8Array()], { type: tipo }) };
+};
+
+/** Id do mapa que os jogadores estão vendo, ou null. */
+export const observarCenaAtual = (avisar, falhar) => onSnapshot(doc(db, 'mesa', 'atual'), (d) => avisar(d.data()?.cena ?? null), falhar);
+export const mostrarCena = (id) => setDoc(doc(db, 'mesa', 'atual'), { cena: id });
+
+/** Todos os mapas (só o mestre pode listar). */
+export const observarCenas = (avisar, falhar) => onSnapshot(collection(db, 'cenas'), (s) => avisar(s.docs.map(lerCena)), falhar);
+export const observarCena = (id, avisar, falhar) => onSnapshot(doc(db, 'cenas', id), (d) => avisar(d.exists() ? lerCena(d) : null), falhar);
+export async function criarCena(cena, imagem) {
+  const nova = doc(collection(db, 'cenas'));
+  const bytes = await paraBytes(imagem);
+  const partes = Math.ceil(bytes.length / TAMANHO_PARTE);
+  const numeros = [...Array(partes).keys()];
+  try {
+    await Promise.all(numeros.map((n) => setDoc(parteDaCena(nova.id, n), { bytes: Bytes.fromUint8Array(bytes.slice(n * TAMANHO_PARTE, (n + 1) * TAMANHO_PARTE)) })));
+    await setDoc(nova, { ...cena, tipo: imagem.type, partes });
+  } catch (erro) {
+    numeros.forEach((n) => deleteDoc(parteDaCena(nova.id, n)).catch(() => {}));
+    throw erro;
+  }
+  return nova.id;
+}
+export const mudarCena = (id, mudancas) => updateDoc(doc(db, 'cenas', id), mudancas);
+export async function apagarCena({ id, partes }) {
+  const { docs } = await getDocs(collection(db, 'cenas', id, 'pecas'));
+  await Promise.all([...docs.map((d) => deleteDoc(d.ref)), ...[...Array(partes).keys()].map((n) => deleteDoc(parteDaCena(id, n)))]);
+  await deleteDoc(doc(db, 'cenas', id));
+}
+export async function lerImagemCena({ id, partes, tipo }) {
+  const docs = await Promise.all([...Array(partes).keys()].map((n) => lerFixo(parteDaCena(id, n))));
+  if (!docs.every((d) => d.exists())) throw new Error('A imagem está incompleta. Envie o mapa de novo.');
+  return new Blob(docs.map((d) => d.data().bytes.toUint8Array()), { type: tipo });
+}
+
+/** Peças do mapa. Só o mestre recebe as ocultas. */
+export const observarPecas = (cena, avisar, falhar) => {
+  const todas = collection(db, 'cenas', cena, 'pecas');
+  return onSnapshot(mestre ? todas : query(todas, where('oculta', '==', false)), (s) => avisar(s.docs.map((d) => ({ ...d.data(), id: d.id }))), falhar);
+};
+export const criarPeca = (cena, peca) => addDoc(collection(db, 'cenas', cena, 'pecas'), peca);
+export const mudarPeca = (cena, id, mudancas) => updateDoc(doc(db, 'cenas', cena, 'pecas', id), mudancas);
+export const apagarPeca = (cena, id) => deleteDoc(doc(db, 'cenas', cena, 'pecas', id));
+
+/** Tokens da pessoa; o mestre recebe os da mesa inteira. */
+export const observarTokens = (avisar, falhar) => {
+  const todos = collection(db, 'tokens');
+  return onSnapshot(mestre ? todos : query(todos, where('dono', '==', usuario.uid)), (s) => avisar(s.docs.map(lerToken)), falhar);
+};
+/** Imagem de um token que pode ser de outra pessoa, ou null se foi apagado. */
+export const lerImagemToken = async (id) => {
+  const d = await lerFixo(doc(db, 'tokens', id));
+  return d.exists() ? lerToken(d).imagem : null;
+};
+export const criarToken = async (token, imagem) =>
+  addDoc(collection(db, 'tokens'), { ...token, dono: usuario.uid, tipo: imagem.type, imagem: Bytes.fromUint8Array(await paraBytes(imagem)) });
+export const apagarToken = (id) => deleteDoc(doc(db, 'tokens', id));

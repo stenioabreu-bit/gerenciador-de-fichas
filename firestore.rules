@@ -39,6 +39,65 @@ service cloud.firestore {
       allow delete: if membro() && (resource.data.dono == request.auth.uid || mestre());
     }
 
+    // Rolagens ao vivo: a mesa inteira lê, cada um publica as suas e ninguém altera.
+    match /rolagens/{id} {
+      allow read: if membro();
+      allow create: if membro() && rolagemValida(request.resource.data);
+    }
+    function rolagemValida(r) {
+      return r.keys().hasOnly(['dono', 'quem', 'titulo', 'total', 'detalhe', 'destaque', 'quando'])
+        && r.dono == request.auth.uid && r.quando == request.time && r.total is number
+        && r.quem is string && r.quem.size() <= 200 && r.titulo is string && r.titulo.size() <= 200
+        && r.detalhe is string && r.detalhe.size() <= 1000 && r.destaque in ['', 'critico', 'falha'];
+    }
+
+    // Mapa que os jogadores estão vendo.
+    match /mesa/atual {
+      allow get: if membro();
+      allow write: if mestre();
+    }
+
+    // Só o mestre lista os mapas: o jogador recebe apenas o que está na mesa.
+    match /cenas/{cena} {
+      allow get: if membro();
+      allow list, write: if mestre();
+
+      match /partes/{n} {
+        allow get: if membro();
+        allow write: if mestre();
+      }
+
+      // O jogador não vê peças ocultas e só mexe nas próprias.
+      match /pecas/{id} {
+        allow read: if membro() && (resource.data.oculta == false || mestre());
+        allow create: if membro() && pecaValida(request.resource.data)
+          && (mestre() || (request.resource.data.dono == request.auth.uid && request.resource.data.oculta == false));
+        allow update: if membro() && pecaValida(request.resource.data)
+          && (mestre() || (resource.data.dono == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x', 'y', 'nome', 'tamanho'])));
+        allow delete: if membro() && (resource.data.dono == request.auth.uid || mestre());
+      }
+    }
+    function pecaValida(p) {
+      return p.keys().hasOnly(['token', 'dono', 'nome', 'x', 'y', 'tamanho', 'oculta'])
+        && p.token is string && p.dono is string && p.oculta is bool
+        && p.nome is string && p.nome.size() <= 100
+        && p.x is number && p.y is number && p.tamanho in [0.5, 1, 2, 3, 4];
+    }
+
+    // Cada um vê a própria coleção; a imagem de uma peça do mapa é lida pelo id.
+    match /tokens/{id} {
+      allow get: if membro();
+      allow list: if membro() && (resource.data.dono == request.auth.uid || mestre());
+      allow create: if membro() && tokenValido(request.resource.data);
+      allow delete: if membro() && (resource.data.dono == request.auth.uid || mestre());
+    }
+    function tokenValido(t) {
+      return t.keys().hasOnly(['nome', 'tamanho', 'dono', 'tipo', 'imagem']) && t.dono == request.auth.uid
+        && t.nome is string && t.nome.size() <= 100 && t.tamanho in [0.5, 1, 2, 3, 4]
+        && t.tipo is string && t.imagem is bytes;
+    }
+
     // Conteúdo do Livro do Jogador: só a mesa lê, só o mestre envia.
     match /livro/{parte} {
       allow read: if membro();

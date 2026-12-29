@@ -38,12 +38,12 @@ function cabecalho({ ctx, entrada }) {
       () => (lista()?.length ? entrada(chave, rotulo, { tipo: 'select', opcoes: [['', 'Escolher'], ...lista().map((s) => [s.id, s.nome])] }) : null),
       { class: 'opcional' },
     );
-  const escolherAntecedente = (nome) => {
-    const a = ctx.livro.antecedentes.find((x) => x.nome === nome);
-    const pericias = { ...ctx.ficha.pericias };
-    a?.pericias.forEach((p) => (pericias[p] ||= 1));
-    ctx.aplicar({ antecedente: nome, pericias });
-  };
+  const trocarAntecedente = () =>
+    escolher('antecedente', ctx, (nova) => {
+      const pericias = { ...ctx.ficha.pericias };
+      (nova.homebrew ?? ctx.livro.antecedentes.find((a) => a.nome === nova.id)).pericias.forEach((p) => (pericias[p] ||= 1));
+      ctx.aplicar({ antecedente: nova, pericias });
+    });
   return h(
     'header',
     { class: 'cabecalho' },
@@ -56,7 +56,7 @@ function cabecalho({ ctx, entrada }) {
       h('div', { class: 'campo' }, h('span', {}, 'Classe'), h('button', { type: 'button', class: 'escolha', onclick: trocar('classe', 'subclasse') }, () => ctx.calc.classe?.nome || 'Escolher')),
       subopcoes('Subclasse', 'subclasse', () => ctx.calc.classe?.subclasses),
       entrada('nivel', 'Nível', { tipo: 'number', min: 1, max: 20 }),
-      campo({ rotulo: 'Antecedente', tipo: 'select', opcoes: [['', 'Escolher'], ...ctx.livro.antecedentes.map((a) => [a.nome, a.nome])], ler: () => ctx.ficha.antecedente, gravar: escolherAntecedente }),
+      h('div', { class: 'campo' }, h('span', {}, 'Antecedente'), h('button', { type: 'button', class: 'escolha', onclick: trocarAntecedente }, () => ctx.calc.antecedente?.nome || ctx.ficha.antecedente.id || 'Escolher')),
     ),
     h('div', { class: 'acoes' }, h('button', { type: 'button', class: 'secundario', onclick: () => gerarPdf(ctx) }, 'Gerar PDF'), h('button', { type: 'button', class: 'secundario', onclick: ctx.apagar }, 'Apagar ficha'), h('span', { class: 'salvo', role: 'status' }, () => ctx.situacao)),
   );
@@ -212,15 +212,14 @@ function abaHabilidades({ ctx, entrada }) {
   return bloco(
     () => [ctx.ficha.classe, ctx.ficha.raca, ctx.ficha.subclasse, ctx.ficha.subraca, ctx.ficha.nivel, ctx.ficha.antecedente, ctx.ficha.talentos.length],
     () => {
-      const { classe, subclasse, raca, subraca, daClasse, daSubclasse, tracos } = ctx.calc;
-      const antecedente = ctx.livro.antecedentes.find((a) => a.nome === ctx.ficha.antecedente);
+      const { classe, subclasse, raca, subraca, antecedente, daClasse, daSubclasse, tracos, doAntecedente } = ctx.calc;
       const livre = [raca?.bonusLivre, raca?.idiomas].filter(Boolean).map((t) => h('p', { class: 'dica' }, t));
       return [
         !classe && !raca ? h('p', { class: 'vazio' }, 'Escolha raça e classe no topo da ficha para ver as habilidades aqui.') : null,
         classe && grupo(`${classe.nome}`, daClasse, [origem(classe), !subclasse && classe.subclasses.length ? h('p', { class: 'dica' }, 'A subclasse é escolhida no topo da ficha.') : null]),
         subclasse && grupo(subclasse.nome, daSubclasse, daSubclasse.length ? null : h('p', { class: 'dica' }, 'As habilidades desta subclasse aparecem nos próximos níveis.')),
         raca && grupo([raca.nome, subraca?.nome].filter(Boolean).join(', '), tracos, [origem(raca), livre]),
-        antecedente && grupo(antecedente.nome, [antecedente.caracteristica].filter(Boolean), h('p', { class: 'dica' }, [antecedente.ferramentas && `Ferramentas: ${antecedente.ferramentas}.`, antecedente.idiomas && `Idiomas: ${antecedente.idiomas}.`].filter(Boolean).join(' '))),
+        antecedente && grupo(antecedente.nome, doAntecedente, [origem(antecedente), [['Perícias à escolha', antecedente.periciasLivre], ['Ferramentas', antecedente.ferramentas], ['Idiomas', antecedente.idiomas]].filter(([, t]) => t).map(([nome, t]) => h('p', { class: 'dica' }, `${nome}: ${t}`))]),
         talentos({ ctx, entrada }),
       ];
     },
@@ -351,10 +350,9 @@ function abaItens({ ctx, longo }) {
     bloco(
       () => [ctx.ficha.classe, ctx.ficha.antecedente],
       () => {
-        const { classe } = ctx.calc;
-        const antecedente = ctx.livro.antecedentes.find((a) => a.nome === ctx.ficha.antecedente);
+        const { classe, antecedente } = ctx.calc;
         if (!classe && !antecedente) return null;
-        return h('details', { class: 'habilidade' }, h('summary', {}, 'Equipamento inicial e proficiências'), classe && [h('h4', {}, classe.nome), classe.armaduras && h('p', {}, `Armaduras: ${classe.armaduras}`), classe.armas && h('p', {}, `Armas: ${classe.armas}`), classe.ferramentas && h('p', {}, `Ferramentas: ${classe.ferramentas}`), paragrafos(classe.equipamento)], antecedente && [h('h4', {}, antecedente.nome), h('p', {}, antecedente.equipamento)]);
+        return h('details', { class: 'habilidade' }, h('summary', {}, 'Equipamento inicial e proficiências'), classe && [h('h4', {}, classe.nome), classe.armaduras && h('p', {}, `Armaduras: ${classe.armaduras}`), classe.armas && h('p', {}, `Armas: ${classe.armas}`), classe.ferramentas && h('p', {}, `Ferramentas: ${classe.ferramentas}`), paragrafos(classe.equipamento)], antecedente && [h('h4', {}, antecedente.nome), paragrafos(antecedente.equipamento)]);
       },
     ),
     longo('equipamento', 'Equipamento', 10),
@@ -363,8 +361,8 @@ function abaItens({ ctx, longo }) {
   );
 }
 
-const abaHistoria = ({ entrada, longo }) =>
-  h('div', { class: 'textos' }, h('div', { class: 'linha' }, entrada('jogador', 'Jogador'), entrada('tendencia', 'Tendência'), entrada('xp', 'Experiência', { tipo: 'number', min: 0 })), longo('personalidade', 'Personalidade, ideais, vínculos e defeitos', 6), longo('aparencia', 'Aparência', 4), longo('historia', 'História', 10), longo('notas', 'Anotações', 8));
+const abaHistoria = ({ ctx, entrada, longo }) =>
+  h('div', { class: 'textos' }, h('div', { class: 'linha' }, entrada('jogador', 'Jogador'), entrada('tendencia', 'Tendência'), entrada('xp', 'Experiência', { tipo: 'number', min: 0 })), longo('personalidade', 'Personalidade, ideais, vínculos e defeitos', 6), bloco(() => ctx.ficha.antecedente, () => ctx.calc.antecedente?.sugestoes?.map((s) => expandir(s, `${ctx.calc.antecedente.nome}: ${s.nome}`))), longo('aparencia', 'Aparência', 4), longo('historia', 'História', 10), longo('notas', 'Anotações', 8));
 
 export const resumo = (calc, ficha) => [calc.raca?.nome, calc.classe?.nome].filter(Boolean).join(' ').concat(`${calc.raca || calc.classe ? ', nível' : 'Nível'} ${ficha.nivel}`);
 export { emMetros };

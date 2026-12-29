@@ -1,19 +1,23 @@
-// Janela de escolha de classe ou raça: livro, homebrew da mesa, D&D Wiki ou criação manual.
+// Janela de escolha de classe, raça ou antecedente: livro, homebrew da mesa, D&D Wiki ou criação manual.
 import { importar } from './importador.js';
 import { apagarHomebrew, salvarHomebrew } from './nuvem.js';
-import { ATRIBUTOS, PERICIAS, URL_WIKI, normalizarClasse, normalizarRaca } from './regras.js';
+import { ATRIBUTOS, PERICIAS, URL_WIKI, normalizarAntecedente, normalizarClasse, normalizarRaca } from './regras.js';
 import { atualizarTela, aviso, bloco, campo, h, janela, tentar } from './tela.js';
 
-const NOMES = { classe: { um: 'classe', plural: 'classes', sufixo: '_(5e_Class)' }, raca: { um: 'raça', plural: 'racas', sufixo: '_(5e_Race)' } };
+// lista = nome da coleção no livro e em data/dndwiki.json; achou = a página colada tinha algo que sirva
+const TIPOS = {
+  classe: { um: 'classe', varios: 'classes', artigo: 'a', lista: 'classes', sufixo: '_(5e_Class)', normalizar: normalizarClasse, formulario: formularioClasse, conteudo: 'habilidades de classe', achou: (c) => c.habilidades.length },
+  raca: { um: 'raça', varios: 'raças', artigo: 'a', lista: 'racas', sufixo: '_(5e_Race)', normalizar: normalizarRaca, formulario: formularioRaca, conteudo: 'traços raciais', achou: (r) => r.tracos.length || r.subracas.length },
+  antecedente: { um: 'antecedente', varios: 'antecedentes', artigo: 'o', lista: 'antecedentes', sufixo: '_(5e_Background)', normalizar: normalizarAntecedente, formulario: formularioAntecedente, conteudo: 'um antecedente', achou: (a) => a.caracteristicas.length || a.pericias.length || a.periciasLivre },
+};
 const semAcento = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const normalizar = (tipo, dados) => (tipo === 'classe' ? normalizarClasse : normalizarRaca)(dados);
 
 let titulosWiki;
 const carregarTitulos = () => (titulosWiki ??= fetch('data/dndwiki.json').then((r) => (r.ok ? r.json() : Promise.reject(new Error('Lista do D&D Wiki indisponível.')))));
 
 /** Abre a janela e chama aoEscolher({id} ou {homebrew}). */
 export function escolher(tipo, { livro, homebrew }, aoEscolher) {
-  const nomes = NOMES[tipo];
+  const nomes = TIPOS[tipo];
   const usar = (escolha, fechar) => {
     aoEscolher(escolha);
     fechar();
@@ -44,8 +48,8 @@ export function escolher(tipo, { livro, homebrew }, aoEscolher) {
       resultado.replaceChildren(
         ...grupo(
           'Livro do Jogador',
-          livro[nomes.plural].filter((x) => combina(x.nome)).map((x) => h('li', {}, h('button', { type: 'button', onclick: () => usar({ id: x.id, homebrew: null }, fechar) }, x.nome))),
-          livro[nomes.plural].length ? 'Nada com esse nome no livro.' : 'O mestre ainda não enviou o conteúdo do livro.',
+          livro[nomes.lista].filter((x) => combina(x.nome)).map((x) => h('li', {}, h('button', { type: 'button', onclick: () => usar({ id: x.id ?? x.nome, homebrew: null }, fechar) }, x.nome))),
+          livro[nomes.lista].length ? 'Nada com esse nome no livro.' : 'O mestre ainda não enviou o conteúdo do livro.',
         ),
         ...grupo(
           'Homebrew da mesa',
@@ -55,7 +59,7 @@ export function escolher(tipo, { livro, homebrew }, aoEscolher) {
               h(
                 'li',
                 {},
-                h('button', { type: 'button', onclick: () => usar({ id: '', homebrew: normalizar(tipo, x.conteudo) }, fechar) }, x.conteudo.nome),
+                h('button', { type: 'button', onclick: () => usar({ id: '', homebrew: nomes.normalizar(x.conteudo) }, fechar) }, x.conteudo.nome),
                 x.meu &&
                   h(
                     'button',
@@ -78,32 +82,33 @@ export function escolher(tipo, { livro, homebrew }, aoEscolher) {
         ...grupo(
           'D&D Wiki',
           achadosWiki.slice(0, 40).map((nome) => h('li', {}, h('button', { type: 'button', onclick: () => importarPagina(nome, URL_WIKI + encodeURIComponent((nome + nomes.sufixo).replaceAll(' ', '_'))) }, nome))),
-          termo.length > 1 ? 'Nada com esse nome no D&D Wiki.' : `Digite para buscar entre ${wiki.length || 'as'} ${tipo === 'classe' ? 'classes' : 'raças'} do site.`,
+          termo.length > 1 ? 'Nada com esse nome no D&D Wiki.' : `Digite para buscar entre ${nomes.artigo}s ${wiki.length || ''} ${nomes.varios} do site.`,
         ),
       );
     }
     desenhar();
     tentar(async () => {
-      wiki = (await carregarTitulos())[nomes.plural];
+      wiki = (await carregarTitulos())[nomes.lista];
       desenhar();
     }, 'A busca no D&D Wiki não carregou.');
 
     return [
       busca,
       resultado,
-      h('button', { type: 'button', class: 'secundario', onclick: () => { fechar(); revisar(tipo, normalizar(tipo, {}), [], aoEscolher); } }, `Criar ${nomes.um} do zero`),
+      h('button', { type: 'button', class: 'secundario', onclick: () => { fechar(); revisar(tipo, nomes.normalizar({}), [], aoEscolher); } }, `Criar ${nomes.um} do zero`),
     ];
   });
 }
 
 function colarPagina(tipo, nome, url, aoEscolher) {
+  const { normalizar, achou, conteudo: procurado } = TIPOS[tipo];
   janela(`Importar ${nome}`, (fechar) => {
     const receber = (html, texto) => {
       if (!html && !texto.trim()) return;
       const { avisos, ...lido } = importar(tipo, { html, texto }, nome);
-      const conteudo = normalizar(tipo, { ...(lido.classe ?? lido.raca), url });
-      if (!(conteudo.habilidades ?? conteudo.tracos).length && !(conteudo.subracas ?? []).length) {
-        aviso(`Não achei ${tipo === 'classe' ? 'habilidades de classe' : 'traços raciais'} no que você colou. Copie a página inteira.`, true);
+      const conteudo = normalizar({ ...lido[tipo], url });
+      if (!achou(conteudo)) {
+        aviso(`Não achei ${procurado} no que você colou. Copie a página inteira.`, true);
         return;
       }
       fechar();
@@ -130,12 +135,12 @@ function colarPagina(tipo, nome, url, aoEscolher) {
 
 /** Formulário de conferência, usado na importação e na criação manual. */
 function revisar(tipo, item, avisos, aoEscolher) {
-  const nomes = NOMES[tipo];
+  const nomes = TIPOS[tipo];
   janela(
     item.nome ? `Conferir ${item.nome}` : `Criar ${nomes.um}`,
     (fechar) => {
       let versao = 0;
-      const area = bloco(() => versao, () => (tipo === 'classe' ? formularioClasse(item, refazer) : formularioRaca(item, refazer)), { class: 'revisao' });
+      const area = bloco(() => versao, () => nomes.formulario(item, refazer), { class: 'revisao' });
       function refazer() {
         versao++;
         atualizarTela();
@@ -152,11 +157,11 @@ function revisar(tipo, item, avisos, aoEscolher) {
               type: 'button',
               class: 'principal',
               onclick: async () => {
-                const pronto = normalizar(tipo, item);
-                if (!pronto.nome.trim()) return aviso(`Dê um nome para a ${nomes.um}.`, true);
+                const pronto = nomes.normalizar(item);
+                if (!pronto.nome.trim()) return aviso(`Dê um nome para ${nomes.artigo} ${nomes.um}.`, true);
                 aoEscolher({ id: '', homebrew: pronto });
                 fechar();
-                await tentar(() => salvarHomebrew(tipo, pronto).then(() => aviso(`${pronto.nome} salva para a mesa.`)), 'A ficha ficou com a cópia, mas não deu para compartilhar com a mesa.');
+                await tentar(() => salvarHomebrew(tipo, pronto).then(() => aviso(`${pronto.nome} salv${nomes.artigo} para a mesa.`)), 'A ficha ficou com a cópia, mas não deu para compartilhar com a mesa.');
               },
             },
             'Salvar e usar',
@@ -269,6 +274,19 @@ function formularioRaca(r, refazer) {
     listaEditavel('Traços raciais', r.tracos, false, refazer),
     r.subracas.map((s, i) => [h('h3', {}, `Sub-raça: ${s.nome}`), bonus(s), listaEditavel('Traços da sub-raça', s.tracos, false, refazer), h('button', { type: 'button', class: 'secundario', onclick: () => { r.subracas.splice(i, 1); refazer(); } }, 'Remover sub-raça')]),
     novaParte('Adicionar sub-raça', (nome) => { r.subracas.push(normalizarRaca({ subracas: [{ id: crypto.randomUUID(), nome }] }).subracas[0]); refazer(); }),
+  ];
+}
+
+function formularioAntecedente(a, refazer) {
+  return [
+    ligado(a, 'nome', 'Nome'),
+    marcados('Perícias', Object.entries(PERICIAS).map(([id, [nome]]) => [id, nome]), a.pericias),
+    ligado(a, 'periciasLivre', 'Perícias à escolha do jogador'),
+    ligado(a, 'ferramentas', 'Ferramentas'),
+    ligado(a, 'idiomas', 'Idiomas'),
+    ligado(a, 'equipamento', 'Equipamento inicial', { tipo: 'textarea' }),
+    listaEditavel('Características', a.caracteristicas, false, refazer),
+    listaEditavel('Tabelas e sugestões de personalidade', a.sugestoes, false, refazer),
   ];
 }
 

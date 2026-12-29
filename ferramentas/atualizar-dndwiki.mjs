@@ -12,6 +12,6 @@ const titulos = async (pagina, sufixo) => {
     .sort((a, b) => a.localeCompare(b));
 };
 
-const [classes, racas] = await Promise.all([titulos('Full_List_of_5e_Classes', '_(5e_Class)'), titulos('Alphabetical_5e_Races', '_(5e_Race)')]);
-await writeFile(new URL('../data/dndwiki.json', import.meta.url), JSON.stringify({ classes, racas }));
-console.log(`${classes.length} classes e ${racas.length} raças`);
+const [classes, racas, antecedentes] = await Promise.all([titulos('Full_List_of_5e_Classes', '_(5e_Class)'), titulos('Alphabetical_5e_Races', '_(5e_Race)'), titulos('5e_Backgrounds', '_(5e_Background)')]);
+await writeFile(new URL('../data/dndwiki.json', import.meta.url), JSON.stringify({ classes, racas, antecedentes }));
+console.log(`${classes.length} classes, ${racas.length} raças e ${antecedentes.length} antecedentes`);
