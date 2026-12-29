@@ -1,5 +1,5 @@
-// Bandeja de dados: fica no rodapé em todas as telas. O que é rolado vai para o chat.
-import { animar, publicarRolagem } from './chat.js';
+// Bandeja de dados: fica no pé do chat, e o que é rolado aparece nele.
+import { publicarRolagem } from './chat.js';
 import { rolar, testar } from './dados.js';
 import { comSinal } from './regras.js';
 import { h } from './tela.js';
@@ -17,12 +17,8 @@ const FORMAS = {
 const MODOS = [['desvantagem', 'Desvantagem'], ['normal', 'Normal'], ['vantagem', 'Vantagem']];
 
 let modo = 'normal';
-let animacao;
 let secreta = false;
 
-const total = h('output', { class: 'total', 'aria-live': 'polite' }, 'd20');
-const nome = h('strong', {}, 'Role um dado');
-const detalhe = h('span', {}, 'Toque num dado, num atributo ou num ataque.');
 const botaoSecreta = h('button', { type: 'button', class: 'secreta', hidden: true, title: 'As próximas rolagens não aparecem para os jogadores', onclick: () => mudarSecreta(!secreta) }, 'Secreta');
 const botoesModo = MODOS.map(([id, rotulo]) => h('button', { type: 'button', onclick: () => mudarModo(id) }, rotulo));
 
@@ -43,10 +39,6 @@ export function liberarSecreta(sim) {
 }
 
 function mostrar(titulo, resultado, destaque = '') {
-  clearInterval(animacao);
-  nome.textContent = titulo;
-  detalhe.textContent = resultado.detalhe;
-  animacao = animar(total, { total: resultado.total, destaque });
   publicarRolagem(titulo, resultado, destaque, secreta);
   return resultado;
 }
@@ -65,12 +57,10 @@ export function rolarExpressao(titulo, expressao, critico = false) {
 }
 
 export function criarBandeja() {
-  const expressao = h('input', { type: 'text', placeholder: '2d6+3', 'aria-label': 'Expressão de dados', autocomplete: 'off' });
   mudarModo('normal');
-  const bandeja = h(
-    'footer',
+  return h(
+    'div',
     { class: 'bandeja' },
-    h('div', { class: 'resultado' }, total, h('span', { class: 'explicacao' }, nome, detalhe)),
     h(
       'div',
       { class: 'dados' },
@@ -81,22 +71,5 @@ export function criarBandeja() {
       }),
     ),
     h('div', { class: 'ajustes' }, h('div', { class: 'modo', role: 'group', 'aria-label': 'Próximo d20' }, botoesModo), botaoSecreta),
-    h(
-      'form',
-      {
-        class: 'livre',
-        onsubmit: (e) => {
-          e.preventDefault();
-          const ok = rolarExpressao(expressao.value, expressao.value);
-          expressao.setCustomValidity(ok ? '' : 'Use algo como 2d6+3.');
-          expressao.reportValidity();
-        },
-      },
-      expressao,
-      h('button', {}, 'Rolar'),
-    ),
   );
-  // o chat e os avisos ficam logo acima da bandeja, que muda de altura conforme a tela
-  new ResizeObserver(() => document.documentElement.style.setProperty('--bandeja', `${bandeja.offsetHeight}px`)).observe(bandeja);
-  return bandeja;
 }

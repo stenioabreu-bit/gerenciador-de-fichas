@@ -1,6 +1,6 @@
 // Ponto de entrada: login, lista de fichas, mesa e gravação automática.
 import { criarBandeja, liberarSecreta, rolarExpressao } from './bandeja.js';
-import { botaoChat, conectar, criarChat } from './chat.js';
+import { conectar, criarChat } from './chat.js';
 import { resumo, telaFicha } from './ficha.js';
 import * as nuvem from './nuvem.js';
 import { calcular, normalizarFicha } from './regras.js';
@@ -19,7 +19,7 @@ let aberta = null;
 let tabletop = null;
 let parar = [];
 
-document.body.append(...criarChat(rolarExpressao), criarBandeja());
+document.body.append(...criarChat(rolarExpressao, criarBandeja()));
 
 // ---------- sessão
 const verificar = nuvem.observarSessao(async (nova) => {
@@ -66,10 +66,9 @@ const porta = (titulo, texto, [rotulo, acao]) => h('section', { class: 'porta' }
 function desenhar() {
   topo.replaceChildren(
     ...[
-      h('a', { href: '#', class: 'marca-app' }, 'Fichas', h('span', {}, ' da mesa')),
+      h('a', { href: '#', class: 'marca-app' }, 'Fichas da mesa'),
       sessao.estado === 'dentro' && h('a', { href: '#tabletop', class: 'secundario', 'aria-current': tabletop ? 'page' : null }, 'Tabletop'),
       sessao.mestre && h('button', { type: 'button', class: 'secundario', onclick: abrirMesa }, 'Mesa'),
-      sessao.estado === 'dentro' && botaoChat,
       sessao.usuario && h('button', { type: 'button', class: 'secundario', onclick: () => { gravarAgora(); nuvem.sair(); } }, 'Sair', h('span', { class: 'quem' }, ` (${sessao.usuario.nome.split(' ')[0]})`)),
     ].filter(Boolean),
   );

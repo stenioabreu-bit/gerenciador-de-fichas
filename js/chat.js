@@ -15,24 +15,20 @@ const vistos = new Set(); // ids que já passaram por aqui, para não anunciar d
 
 const lista = h('ol', { class: 'conversa', role: 'log', 'aria-label': 'Mensagens e rolagens', tabIndex: 0 });
 const passando = h('ol', { class: 'passando', 'aria-live': 'polite' });
-export const botaoChat = h('button', { type: 'button', class: 'secundario', onclick: () => abrir(!aberto, true) });
+const naoVistas = h('b', {});
+const botao = h('button', { type: 'button', class: 'abrir-chat', hidden: true, onclick: () => abrir(true, true) }, 'Chat', naoVistas);
 let painel;
 
-/** Embaralha números no elemento antes de mostrar o total. Devolve o relógio, para poder parar. */
-export function animar(el, { total, destaque }) {
-  let relogio;
-  const terminar = () => {
-    clearInterval(relogio);
-    el.textContent = total;
-    el.className = `total ${destaque}`;
+/** Embaralha números no elemento antes de mostrar o total. */
+function animar(el, { total, destaque }) {
+  let passos = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 7;
+  el.className = 'total rolando';
+  const passo = () => {
+    el.textContent = passos ? sortear(20) : total;
+    if (passos--) setTimeout(passo, 45);
+    else el.className = `total ${destaque}`;
   };
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) terminar();
-  else {
-    let passos = 7;
-    el.className = 'total rolando';
-    relogio = setInterval(() => (passos-- ? (el.textContent = sortear(20)) : terminar()), 45);
-  }
-  return relogio;
+  passo();
 }
 
 const hora = (quando) => {
@@ -70,8 +66,9 @@ function publicar(registro, secreta = false) {
     id = publicado.id;
     tentar(() => publicado.pronto, registro.titulo ? 'A mesa não viu esta rolagem.' : 'A mensagem não foi enviada.');
   }
-  guardar([{ ...registro, id, secreta, quando: Date.now() }]);
+  guardar([{ ...registro, id, secreta, quando: Date.now() }], true);
   lista.scrollTop = lista.scrollHeight;
+  if (!aberto) anunciar(registro);
 }
 
 /** Põe uma rolagem no chat. Secreta = só quem rolou vê. */
@@ -93,6 +90,7 @@ export function conectar(quem, falhar) {
   return () => {
     parar();
     nomes = null;
+    naoLidas = 0;
     abrir(false);
     registros.clear();
     vistos.clear();
@@ -101,9 +99,9 @@ export function conectar(quem, falhar) {
   };
 }
 
-/** Com o chat fechado, o que os outros mandam passa por alguns segundos acima da bandeja. */
+/** Com o chat fechado, o que chega passa por alguns segundos acima do botão. */
 function anunciar(r) {
-  const el = h('li', {}, h('span', { class: 'explicacao' }, h('strong', {}, r.quem), h('span', {}, r.titulo || r.detalhe)));
+  const el = h('li', {}, h('span', { class: 'explicacao' }, h('strong', {}, r.quem), h('span', {}, r.titulo ? `${r.titulo}: ${r.detalhe}` : r.detalhe)));
   if (r.titulo) {
     const total = h('output', {});
     el.prepend(total);
@@ -115,8 +113,9 @@ function anunciar(r) {
 }
 
 function mostrarBotao() {
-  botaoChat.textContent = naoLidas ? `Chat (${naoLidas})` : 'Chat';
-  botaoChat.setAttribute('aria-expanded', aberto);
+  botao.hidden = aberto || !nomes;
+  naoVistas.textContent = naoLidas || '';
+  botao.setAttribute('aria-label', naoLidas ? `Abrir o chat, ${naoLidas} não lidas` : 'Abrir o chat');
 }
 
 function abrir(sim, escolhaDaPessoa = false) {
@@ -131,8 +130,8 @@ function abrir(sim, escolhaDaPessoa = false) {
   mostrarBotao();
 }
 
-/** rolar(titulo, expressao) devolve null se não entender a expressão. */
-export function criarChat(rolar) {
+/** rolar(titulo, expressao) devolve null se não entender a expressão. bandeja é o elemento com os dados. */
+export function criarChat(rolar, bandeja) {
   const campo = h('input', { type: 'text', maxLength: 1000, placeholder: 'Mensagem, ou /r 2d6+3', 'aria-label': 'Mensagem', autocomplete: 'off' });
   const enviar = (e) => {
     e.preventDefault();
@@ -149,8 +148,8 @@ export function criarChat(rolar) {
     h('header', {}, h('h2', {}, 'Chat'), h('button', { type: 'button', class: 'fechar', 'aria-label': 'Fechar o chat', onclick: () => abrir(false, true) }, '×')),
     lista,
     h('form', { onsubmit: enviar }, campo, h('button', { class: 'principal' }, 'Enviar')),
+    bandeja,
   );
   largo.addEventListener('change', () => nomes && abrir(largo.matches && localStorage.getItem('chat') !== 'fechado'));
-  mostrarBotao();
-  return [painel, passando];
+  return [painel, passando, botao];
 }
