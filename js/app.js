@@ -1,5 +1,6 @@
 // Ponto de entrada: login, lista de fichas, mesa e gravação automática.
-import { conectar, criarBandeja } from './bandeja.js';
+import { criarBandeja, liberarSecreta, rolarExpressao } from './bandeja.js';
+import { botaoChat, conectar, criarChat } from './chat.js';
 import { resumo, telaFicha } from './ficha.js';
 import * as nuvem from './nuvem.js';
 import { calcular, normalizarFicha } from './regras.js';
@@ -18,7 +19,7 @@ let aberta = null;
 let tabletop = null;
 let parar = [];
 
-document.body.append(criarBandeja());
+document.body.append(...criarChat(rolarExpressao), criarBandeja());
 
 // ---------- sessão
 const verificar = nuvem.observarSessao(async (nova) => {
@@ -29,9 +30,10 @@ const verificar = nuvem.observarSessao(async (nova) => {
   aberta = null;
   fecharTabletop();
   livro = LIVRO_VAZIO;
+  liberarSecreta(sessao.estado === 'dentro' && sessao.mestre);
   if (sessao.estado === 'dentro') {
-    const semRolagens = (erro) => tentar(() => Promise.reject(erro), 'As rolagens da mesa não carregaram.');
-    parar.push(conectar({ mestre: sessao.mestre, nome: () => aberta?.ficha.nome || sessao.usuario.nome.split(' ')[0] }, semRolagens));
+    const semChat = (erro) => tentar(() => Promise.reject(erro), 'O chat não carregou.');
+    parar.push(conectar({ fala: quemFala, rola: () => aberta?.ficha.nome || quemFala() }, semChat));
     navegar();
     const lido = await tentar(nuvem.lerLivro, 'O conteúdo do livro não carregou.');
     if (sessao !== nova) return; // saiu ou trocou de conta enquanto carregava
@@ -42,6 +44,13 @@ const verificar = nuvem.observarSessao(async (nova) => {
   }
   desenhar();
 });
+
+/** Personagem da pessoa (o da ficha aberta ou, para o jogador, o único que tem); sem isso, o primeiro nome dela. */
+function quemFala() {
+  const minhas = (fichas ?? []).filter((f) => f.dono === sessao.usuario.uid);
+  const ficha = minhas.find((f) => f.id === aberta?.id) ?? (!sessao.mestre && minhas.length === 1 ? minhas[0] : null);
+  return ficha?.dados.nome || sessao.usuario.nome.split(' ')[0];
+}
 
 const entrar = () => tentar(nuvem.entrar, 'Não deu para entrar.');
 const TELAS = {
@@ -57,9 +66,10 @@ const porta = (titulo, texto, [rotulo, acao]) => h('section', { class: 'porta' }
 function desenhar() {
   topo.replaceChildren(
     ...[
-      h('a', { href: '#', class: 'marca-app' }, 'Fichas da mesa'),
+      h('a', { href: '#', class: 'marca-app' }, 'Fichas', h('span', {}, ' da mesa')),
       sessao.estado === 'dentro' && h('a', { href: '#tabletop', class: 'secundario', 'aria-current': tabletop ? 'page' : null }, 'Tabletop'),
       sessao.mestre && h('button', { type: 'button', class: 'secundario', onclick: abrirMesa }, 'Mesa'),
+      sessao.estado === 'dentro' && botaoChat,
       sessao.usuario && h('button', { type: 'button', class: 'secundario', onclick: () => { gravarAgora(); nuvem.sair(); } }, 'Sair', h('span', { class: 'quem' }, ` (${sessao.usuario.nome.split(' ')[0]})`)),
     ].filter(Boolean),
   );
@@ -252,6 +262,7 @@ function navegar() {
   if (id && fichas && !aberta) location.hash = '';
   desenhar();
   scrollTo(0, 0);
+  app.scrollTo(0, 0);
 }
 
 addEventListener('hashchange', navegar);

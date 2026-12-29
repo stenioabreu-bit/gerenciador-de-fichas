@@ -75,16 +75,16 @@ export const observarHomebrew = homebrew.observar;
 export const salvarHomebrew = (tipo, conteudo) => homebrew.mudar((l) => [...l, { id: crypto.randomUUID(), tipo, meu: true, conteudo: copia(conteudo) }]);
 export const apagarHomebrew = (id) => homebrew.mudar((l) => l.filter((h) => h.id !== id));
 
-export const observarRolagens = (avisar) => {
+export const observarChat = (avisar) => {
   let aoVivo = false;
   return rolagens.observar((l) => {
-    avisar(l.slice(-30).reverse(), aoVivo);
+    avisar(l.slice(-100).reverse(), aoVivo);
     aoVivo = true;
   });
 };
-export const publicarRolagem = (rolagem) => {
+export const publicarNoChat = (registro) => {
   const id = crypto.randomUUID();
-  return { id, pronto: rolagens.mudar((l) => [...l, { ...rolagem, id, dono: usuario.uid, quando: Date.now() }]) };
+  return { id, pronto: rolagens.mudar((l) => [...l, { ...registro, id, dono: usuario.uid, quando: Date.now() }]) };
 };
 
 export const observarCenaAtual = (avisar) => atual.observar(([id]) => avisar(id ?? null));

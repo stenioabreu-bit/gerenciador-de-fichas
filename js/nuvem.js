@@ -101,17 +101,17 @@ export async function enviarLivro(livro) {
   await Promise.all(PARTES_LIVRO.map((p) => setDoc(doc(db, 'livro', p), { json: JSON.stringify(livro[p]) })));
 }
 
-/** Últimas rolagens da mesa. aoVivo é false enquanto a lista ainda está sendo carregada. */
-export const observarRolagens = (avisar, falhar) => {
+/** Últimas mensagens e rolagens da mesa, da mais nova para a mais antiga. aoVivo é false enquanto a lista ainda está sendo carregada. */
+export const observarChat = (avisar, falhar) => {
   let aoVivo = false;
   return onSnapshot(
-    query(collection(db, 'rolagens'), orderBy('quando', 'desc'), limit(30)),
+    query(collection(db, 'rolagens'), orderBy('quando', 'desc'), limit(100)),
     { includeMetadataChanges: true },
     (s) => {
       avisar(
         s.docs.map((d) => {
-          const { quando, ...rolagem } = d.data({ serverTimestamps: 'estimate' });
-          return { ...rolagem, id: d.id, quando: quando.toMillis() };
+          const { quando, ...registro } = d.data({ serverTimestamps: 'estimate' });
+          return { ...registro, id: d.id, quando: quando.toMillis() };
         }),
         aoVivo,
       );
@@ -120,9 +120,9 @@ export const observarRolagens = (avisar, falhar) => {
     falhar,
   );
 };
-export const publicarRolagem = (rolagem) => {
+export const publicarNoChat = (registro) => {
   const nova = doc(collection(db, 'rolagens'));
-  return { id: nova.id, pronto: setDoc(nova, { ...rolagem, dono: usuario.uid, quando: serverTimestamp() }) };
+  return { id: nova.id, pronto: setDoc(nova, { ...registro, dono: usuario.uid, quando: serverTimestamp() }) };
 };
 
 // ---------- tabletop

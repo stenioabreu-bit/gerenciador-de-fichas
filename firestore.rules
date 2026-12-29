@@ -39,7 +39,7 @@ service cloud.firestore {
       allow delete: if membro() && (resource.data.dono == request.auth.uid || mestre());
     }
 
-    // Rolagens ao vivo: a mesa inteira lê, cada um publica as suas e ninguém altera.
+    // Chat, com mensagens e rolagens: a mesa inteira lê, cada um publica as suas e ninguém altera.
     match /rolagens/{id} {
       allow read: if membro();
       allow create: if membro() && rolagemValida(request.resource.data);

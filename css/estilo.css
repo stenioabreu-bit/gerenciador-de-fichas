@@ -249,6 +249,7 @@ a.secundario[aria-current] {
   text-decoration: none;
 }
 #app {
+  container-type: inline-size;
   flex: 1;
   width: min(100%, 80rem);
   margin: 0 auto;
@@ -1121,19 +1122,10 @@ input[type='color'] {
   outline-color: #fff;
 }
 .resultado {
-  position: relative;
-  min-width: 0;
-}
-.resultado > summary {
   display: flex;
   align-items: center;
   gap: 0.9rem;
-  padding: 0;
-  list-style: none;
-  font-weight: 400;
-}
-.resultado > summary::-webkit-details-marker {
-  display: none;
+  min-width: 0;
 }
 .total {
   flex: none;
@@ -1170,61 +1162,139 @@ input[type='color'] {
   -webkit-line-clamp: 2;
   color: #f0d9df;
 }
-.resultado > .historico {
-  position: absolute;
-  bottom: calc(100% + 0.9rem);
-  left: 0;
-  width: min(24rem, 100vw - 1.5rem);
-  max-height: 50vh;
-  margin: 0;
-  overflow-y: auto;
-  padding: 0.75rem 1rem;
-  background: var(--feltro-escuro);
-  border-radius: 4px 4px 0 0;
-}
-.historico:empty::before {
-  content: 'As rolagens aparecem aqui.';
-}
-.historico li {
-  padding-block: 0.3rem;
-}
-.historico b {
-  display: inline-block;
-  min-width: 2rem;
-  font-size: 1.2rem;
-}
-.historico .critico b {
-  color: var(--latao);
-}
-.historico small {
-  color: #f0d9df;
-  font-size: 0.95rem;
-}
-/* rolagens dos outros, que passam por alguns segundos acima da bandeja */
-.chegando {
-  position: absolute;
+/* o que os outros mandam passa por aqui quando o chat está fechado */
+.passando {
+  position: fixed;
   right: clamp(0.75rem, 3vw, 2rem);
-  bottom: calc(100% + 0.9rem);
+  bottom: calc(var(--bandeja, 5rem) + 0.75rem);
+  z-index: 6;
   display: grid;
   justify-items: end;
   gap: 0.4rem;
   pointer-events: none;
 }
-.chegando li {
+.passando li {
   display: flex;
   align-items: center;
   gap: 0.75rem;
   max-width: min(24rem, 100vw - 1.5rem);
+  min-height: 3.45rem;
   padding: 0.35rem 0.9rem 0.35rem 0.35rem;
   border-radius: 4px;
   background: var(--feltro);
   box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+  color: #fff;
 }
-.chegando .total {
+.passando li > .explicacao:first-child {
+  padding-left: 0.55rem;
+}
+.passando .total {
   min-width: 3rem;
   height: 2.75rem;
   font-size: 1.6rem;
 }
+
+/* ---------- chat */
+.chat {
+  position: fixed;
+  inset: auto 0 var(--bandeja, 5rem);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  height: min(65dvh, 32rem);
+  background: var(--folha);
+  box-shadow: 0 -4px 20px rgb(18 53 46 / 0.35);
+}
+.chat > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.25rem 0.25rem 0.25rem 1rem;
+}
+.chat h2 {
+  font-size: 1.75rem;
+}
+.conversa {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 1rem 0.5rem;
+}
+.conversa:empty::before {
+  content: 'O que a mesa escrever ou rolar aparece aqui.';
+  color: var(--tinta-clara);
+}
+.conversa li {
+  padding-block: 0.6rem;
+  border-top: 1.5px solid var(--linha);
+  overflow-wrap: anywhere;
+}
+.conversa li:first-child {
+  border-top: 0;
+}
+.conversa header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  line-height: 1.3;
+}
+.conversa time {
+  flex: none;
+  color: var(--tinta-clara);
+  font-size: 0.9rem;
+}
+.conversa p {
+  color: var(--caneta);
+  font-weight: 500;
+}
+.rolagem {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.3rem 0.75rem;
+}
+.rolagem header {
+  grid-column: 1 / -1;
+}
+.rolagem .total {
+  min-width: 3rem;
+  height: 2.75rem;
+  background: var(--feltro);
+  color: #fff;
+  font-size: 1.6rem;
+}
+.rolagem .total.critico {
+  background: var(--latao);
+  color: #2b0711;
+}
+.rolagem .total.falha {
+  outline-color: var(--feltro);
+  background: var(--folha);
+  color: var(--feltro);
+}
+.rolagem.secreta .total {
+  opacity: 0.7;
+}
+.rolagem div {
+  display: grid;
+  line-height: 1.25;
+}
+.rolagem small {
+  color: var(--tinta-clara);
+  font-size: 0.95rem;
+}
+.chat form {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+  border-top: 1.5px solid var(--linha);
+}
+.chat form input {
+  min-height: 2.5rem;
+}
+
+/* ---------- botões da bandeja */
 .ajustes {
   display: flex;
   gap: 0.5rem;
@@ -1285,14 +1355,14 @@ input[type='color'] {
   color: var(--feltro);
   font-weight: 700;
 }
-.secreta {
+.ajustes .secreta {
   padding: 0 0.7rem;
   border: 1.5px solid #a9566b;
   border-radius: 4px;
   background: none;
   color: #fff;
 }
-.secreta[aria-pressed='true'] {
+.ajustes .secreta[aria-pressed='true'] {
   background: var(--latao);
   color: #2b0711;
   font-weight: 700;
@@ -1318,7 +1388,8 @@ input[type='color'] {
 }
 
 /* ---------- telas menores */
-@media (max-width: 72rem) {
+/* a ficha se arruma pela largura que sobra ao lado do chat */
+@container (max-width: 66rem) {
   .colunas {
     grid-template-columns: 16.5rem minmax(0, 1fr);
     gap: 2rem;
@@ -1327,6 +1398,49 @@ input[type='color'] {
     grid-column: 1 / -1;
     grid-row: 1;
   }
+}
+@container (max-width: 40rem) {
+  .colunas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* tela larga: a página cabe na janela e o chat fica ao lado do conteúdo */
+@media screen and (min-width: 64rem) {
+  body {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  #topo,
+  .bandeja {
+    grid-column: 1 / -1;
+  }
+  #topo {
+    grid-row: 1;
+  }
+  #app {
+    grid-area: 2 / 1;
+    width: 100%;
+    padding-inline: max(2rem, (100% - 80rem) / 2);
+    overflow-y: auto;
+  }
+  .no-tabletop #app {
+    overflow: hidden;
+  }
+  .bandeja {
+    grid-row: 3;
+  }
+  .chat {
+    position: static;
+    grid-area: 2 / 2;
+    width: 21rem;
+    height: auto;
+    border-left: 1.5px solid var(--linha);
+    box-shadow: none;
+  }
+}
+@media (max-width: 72rem) {
   .bandeja {
     grid-template-columns: 1fr auto;
   }
@@ -1336,9 +1450,6 @@ input[type='color'] {
   }
 }
 @media (max-width: 44rem) {
-  .colunas {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .fichas a {
     grid-template-columns: 1fr auto;
   }
@@ -1366,11 +1477,14 @@ input[type='color'] {
     flex: 1;
   }
   .modo button,
-  .secreta {
+  .ajustes .secreta {
     padding: 0 0.4rem;
   }
   .marca-app {
     font-size: 1.25rem;
+  }
+  .marca-app span {
+    display: none;
   }
   .quem {
     display: none;
@@ -1408,8 +1522,8 @@ input[type='color'] {
     flex: 1;
     max-width: 3rem;
   }
-  /* a rolagem livre aparece ao abrir o resultado */
-  .bandeja:not(:has(.resultado[open])) .livre {
+  /* sem espaço: a rolagem livre é feita no chat, com /r */
+  .livre {
     display: none;
   }
   .abas button {

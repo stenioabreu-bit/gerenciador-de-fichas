@@ -1,8 +1,8 @@
-// Bandeja de dados: fica no rodapé em todas as telas e mostra ao vivo o que a mesa rola.
-import { rolar, sortear, testar } from './dados.js';
-import { observarRolagens, publicarRolagem } from './nuvem.js';
+// Bandeja de dados: fica no rodapé em todas as telas. O que é rolado vai para o chat.
+import { animar, publicarRolagem } from './chat.js';
+import { rolar, testar } from './dados.js';
 import { comSinal } from './regras.js';
-import { h, tentar } from './tela.js';
+import { h } from './tela.js';
 
 // silhueta de cada dado, num quadro de 40x40
 const FORMAS = {
@@ -18,16 +18,11 @@ const MODOS = [['desvantagem', 'Desvantagem'], ['normal', 'Normal'], ['vantagem'
 
 let modo = 'normal';
 let animacao;
-let quem = null; // quando há alguém na mesa, devolve o nome que aparece nas rolagens
 let secreta = false;
-const historico = new Map(); // só as 30 últimas, na ordem da lista
-const vistas = new Set(); // ids que já passaram por aqui, para não anunciar duas vezes
 
 const total = h('output', { class: 'total', 'aria-live': 'polite' }, 'd20');
 const nome = h('strong', {}, 'Role um dado');
 const detalhe = h('span', {}, 'Toque num dado, num atributo ou num ataque.');
-const lista = h('ol', { class: 'historico' });
-const chegando = h('ol', { class: 'chegando', 'aria-live': 'polite' });
 const botaoSecreta = h('button', { type: 'button', class: 'secreta', hidden: true, title: 'As próximas rolagens não aparecem para os jogadores', onclick: () => mudarSecreta(!secreta) }, 'Secreta');
 const botoesModo = MODOS.map(([id, rotulo]) => h('button', { type: 'button', onclick: () => mudarModo(id) }, rotulo));
 
@@ -41,77 +36,19 @@ function mudarSecreta(nova) {
   botaoSecreta.setAttribute('aria-pressed', nova);
 }
 
-/** Embaralha números no elemento antes de mostrar o total. */
-function animar(el, { total: valor, destaque }) {
-  let relogio;
-  const terminar = () => {
-    clearInterval(relogio);
-    el.textContent = valor;
-    el.className = `total ${destaque}`;
-  };
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) terminar();
-  else {
-    let passos = 7;
-    el.className = 'total rolando';
-    relogio = setInterval(() => (passos-- ? (el.textContent = sortear(20)) : terminar()), 45);
-  }
-  return relogio;
-}
-
-function guardar(rolagens) {
-  for (const r of rolagens) {
-    historico.set(r.id, r);
-    vistas.add(r.id);
-  }
-  const recentes = [...historico.values()].sort((a, b) => b.quando - a.quando);
-  recentes.splice(30).forEach((r) => historico.delete(r.id));
-  lista.replaceChildren(...recentes.map((r) => h('li', { class: r.destaque }, h('b', {}, r.total), ' ', r.quem && h('strong', {}, `${r.quem}: `), `${r.titulo} `, h('small', {}, r.detalhe))));
+/** A rolagem secreta é só do mestre. */
+export function liberarSecreta(sim) {
+  botaoSecreta.hidden = !sim;
+  mudarSecreta(false);
 }
 
 function mostrar(titulo, resultado, destaque = '') {
   clearInterval(animacao);
   nome.textContent = titulo;
   detalhe.textContent = resultado.detalhe;
-  const rolagem = { quem: (quem?.() ?? '').slice(0, 200), titulo: titulo.slice(0, 200), total: resultado.total, detalhe: resultado.detalhe.slice(0, 1000), destaque };
-  animacao = animar(total, rolagem);
-  let id = crypto.randomUUID();
-  if (quem && !secreta) {
-    const publicada = publicarRolagem(rolagem);
-    id = publicada.id;
-    tentar(() => publicada.pronto, 'A mesa não viu esta rolagem.');
-  }
-  guardar([{ ...rolagem, id, quando: Date.now(), ...(quem && secreta && { titulo: `${titulo} (secreta)` }) }]);
+  animacao = animar(total, { total: resultado.total, destaque });
+  publicarRolagem(titulo, resultado, destaque, secreta);
   return resultado;
-}
-
-/** Liga a bandeja à mesa e devolve a função que desliga. */
-export function conectar({ mestre, nome: nomeAtual }, falhar) {
-  quem = nomeAtual;
-  botaoSecreta.hidden = !mestre;
-  mudarSecreta(false);
-  const parar = observarRolagens((rolagens, aoVivo) => {
-    const novas = rolagens.filter((r) => !vistas.has(r.id));
-    guardar(rolagens);
-    if (aoVivo) novas.slice(0, 4).reverse().forEach(anunciar);
-  }, falhar);
-  return () => {
-    parar();
-    quem = null;
-    botaoSecreta.hidden = true;
-    historico.clear();
-    vistas.clear();
-    guardar([]);
-    chegando.replaceChildren();
-  };
-}
-
-function anunciar(rolagem) {
-  const valor = h('output', {});
-  const el = h('li', {}, valor, h('span', { class: 'explicacao' }, h('strong', {}, rolagem.quem), h('span', {}, rolagem.titulo)));
-  animar(valor, rolagem);
-  chegando.append(el);
-  while (chegando.children.length > 4) chegando.firstChild.remove();
-  setTimeout(() => el.remove(), 7000);
 }
 
 export function rolarTeste(titulo, bonus) {
@@ -130,11 +67,10 @@ export function rolarExpressao(titulo, expressao, critico = false) {
 export function criarBandeja() {
   const expressao = h('input', { type: 'text', placeholder: '2d6+3', 'aria-label': 'Expressão de dados', autocomplete: 'off' });
   mudarModo('normal');
-  return h(
+  const bandeja = h(
     'footer',
     { class: 'bandeja' },
-    chegando,
-    h('details', { class: 'resultado' }, h('summary', { 'aria-label': 'Último resultado; abra para ver o histórico' }, total, h('span', { class: 'explicacao' }, nome, detalhe)), lista),
+    h('div', { class: 'resultado' }, total, h('span', { class: 'explicacao' }, nome, detalhe)),
     h(
       'div',
       { class: 'dados' },
@@ -160,4 +96,7 @@ export function criarBandeja() {
       h('button', {}, 'Rolar'),
     ),
   );
+  // o chat e os avisos ficam logo acima da bandeja, que muda de altura conforme a tela
+  new ResizeObserver(() => document.documentElement.style.setProperty('--bandeja', `${bandeja.offsetHeight}px`)).observe(bandeja);
+  return bandeja;
 }
