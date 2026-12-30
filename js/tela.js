@@ -41,7 +41,7 @@ export function h(tag, atributos = {}, ...filhos) {
 /** Trecho redesenhado por inteiro só quando chave() muda. */
 export function bloco(chave, desenhar, atributos = {}) {
   const el = h('div', atributos);
-  let anterior;
+  let anterior = null; // diferente de qualquer chave, até de undefined: a primeira vez sempre desenha
   let filhos = [];
   vivo(() => {
     const atual = JSON.stringify(chave());

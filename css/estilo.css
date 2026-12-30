@@ -1,17 +1,26 @@
-/* Três cores de tinta com significado:
-   verde-escuro = impresso (calculado), azul = caneta (o que a pessoa escreve), vinho = rola dado. */
+/* Modo escuro. Três cores de tinta com significado:
+   claro = impresso (calculado), azul = caneta (o que a pessoa escreve), rosa e vinho = rola dado.
+   A impressão tem cores próprias, claras, em impressao.css. */
 :root {
-  --folha: #fbfcfb;
-  --mesa: #dde4e1;
-  --tinta: #12352e;
-  --tinta-clara: #4a645d;
-  --linha: #b4c3bd;
-  --caneta: #1f3fa8;
-  --feltro: #6b1830;
-  --feltro-escuro: #4e0f21;
+  --mesa: #0c1714;
+  --folha: #14221e;
+  --realce: #1f322c;
+  --tinta: #dfe9e4;
+  --tinta-clara: #9db3ab;
+  --linha: #3a564d;
+  --caneta: #93b7ff;
+  --rola: #f4a9ba;
+  --feltro: #8a2340;
+  --feltro-escuro: #5e142a;
   --latao: #d9a441;
   --titulo: 'Grenze Gotisch', 'Alegreya Sans', serif;
   --texto: 'Alegreya Sans', 'Segoe UI', sans-serif;
+}
+
+@media screen {
+  :root {
+    color-scheme: dark;
+  }
 }
 
 *,
@@ -110,6 +119,7 @@ textarea::placeholder {
   font-weight: 400;
 }
 select option {
+  background: var(--folha);
   color: var(--tinta);
 }
 textarea {
@@ -173,7 +183,7 @@ input[type='checkbox'] {
   color: var(--folha);
 }
 .principal:hover {
-  background: #0b2620;
+  background: #fff;
 }
 .secundario {
   border-color: var(--linha);
@@ -193,8 +203,8 @@ a.secundario[aria-current] {
 }
 .rolar {
   border-color: transparent;
-  background: #f3e6ea;
-  color: var(--feltro);
+  background: #3b1a25;
+  color: var(--rola);
 }
 .rolar:hover:not(:disabled) {
   background: var(--feltro);
@@ -231,7 +241,7 @@ a.secundario[aria-current] {
 }
 .conferir {
   padding: 0.75rem 1rem;
-  background: #fbf0d6;
+  background: #332a12;
   border-left: 5px solid var(--latao);
 }
 
@@ -287,7 +297,7 @@ a.secundario[aria-current] {
   text-decoration: none;
 }
 .fichas a:hover {
-  background: #eef3f1;
+  background: var(--realce);
 }
 .fichas strong {
   font: 700 1.75rem/1.1 var(--titulo);
@@ -433,7 +443,7 @@ a.secundario[aria-current] {
   font-weight: 400;
 }
 .pericias .rolar b {
-  color: var(--feltro);
+  color: var(--rola);
 }
 .pericias .rolar:hover b {
   color: inherit;
@@ -633,7 +643,7 @@ details > :not(summary) + * {
   width: min(100% - 1.5rem, 40rem);
   max-height: calc(100dvh - 2rem);
   padding: 0 1.25rem 1.25rem;
-  border: 0;
+  border: 1.5px solid var(--linha);
   border-radius: 4px;
   background: var(--folha);
   color: var(--tinta);
@@ -642,7 +652,7 @@ details > :not(summary) + * {
   width: min(100% - 1.5rem, 56rem);
 }
 .janela::backdrop {
-  background: rgb(18 53 46 / 0.6);
+  background: rgb(0 0 0 / 0.65);
 }
 .janela > * + * {
   margin-top: 1rem;
@@ -757,10 +767,12 @@ details > :not(summary) + * {
   padding: 0.6rem 1rem;
   border-radius: 4px;
   background: var(--tinta);
-  color: #fff;
+  color: var(--folha);
+  font-weight: 500;
 }
 .aviso.erro {
   background: #a3161f;
+  color: #fff;
 }
 #impressao {
   display: none;
@@ -828,7 +840,7 @@ details > :not(summary) + * {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  background: #0b2620;
+  background: #070e0c;
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -925,7 +937,7 @@ details > :not(summary) + * {
   transform: translate(35%, 35%);
   border: calc(3px / var(--zoom)) solid #fff;
   border-radius: 50%;
-  background: var(--caneta);
+  background: #1f3fa8;
   cursor: nwse-resize;
 }
 /* área de toque maior que o desenho */
@@ -1058,7 +1070,7 @@ details > :not(summary) + * {
   overflow-wrap: anywhere;
 }
 .token:hover {
-  background: #eef3f1;
+  background: var(--realce);
 }
 .token img {
   width: 4rem;
@@ -1089,7 +1101,7 @@ details > :not(summary) + * {
 .previa canvas {
   display: block;
   width: 100%;
-  background: repeating-conic-gradient(#e6ebe9 0 25%, #fff 0 50%) 0 0 / 24px 24px;
+  background: repeating-conic-gradient(#2b3d37 0 25%, #1c2b26 0 50%) 0 0 / 24px 24px;
   cursor: grab;
   touch-action: none;
 }
@@ -1122,6 +1134,7 @@ input[type='color'] {
   border: 3px solid var(--folha);
   border-radius: 50%;
   background: var(--cor);
+  box-shadow: 0 0 0 1.5px var(--tinta-clara);
 }
 .amostras button[aria-pressed='true'] {
   box-shadow: 0 0 0 3px var(--caneta);
@@ -1241,7 +1254,7 @@ body:has(.abrir-chat:not([hidden])) .painel {
   flex-direction: column;
   height: min(80dvh, 40rem);
   background: var(--folha);
-  box-shadow: 0 -4px 20px rgb(18 53 46 / 0.35);
+  box-shadow: 0 -4px 20px rgb(0 0 0 / 0.6);
 }
 .chat > header {
   display: flex;
@@ -1307,9 +1320,9 @@ body:has(.abrir-chat:not([hidden])) .painel {
   color: #2b0711;
 }
 .rolagem .total.falha {
-  outline-color: var(--feltro);
+  outline-color: var(--rola);
   background: var(--folha);
-  color: var(--feltro);
+  color: var(--rola);
 }
 .rolagem.secreta .total {
   opacity: 0.7;
@@ -1348,7 +1361,7 @@ body:has(.abrir-chat:not([hidden])) .painel {
 }
 .sugestoes button:hover,
 .sugestoes button:focus-visible {
-  background: #eef3f1;
+  background: var(--realce);
 }
 .sugestoes b {
   color: var(--caneta);
