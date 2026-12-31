@@ -37,6 +37,19 @@ export const EFEITOS = {
 /** Efeitos conhecidos da peça, na ordem da lista: [[id, nome]]. */
 export const efeitosDe = ({ efeitos }) => (Array.isArray(efeitos) ? Object.entries(EFEITOS).filter(([id]) => efeitos.includes(id)).map(([id, [nome]]) => [id, nome]) : []);
 
+// Como o token se mexe, do efeito que mais aparece para o que menos aparece. Os animados estão no CSS, em .aura e .figura.
+const MOVIMENTOS = {
+  morto: '', queimando: 'chama', congelado: 'parado', petrificado: 'parado', envenenado: 'sobe', sangrando: 'desce', paralisado: 'treme', invisivel: 'some', furia: 'treme', amedrontado: 'treme', voando: 'flutua', acelerado: 'treme',
+  atordoado: 'gira', enfeiticado: 'pulsa', amaldicoado: 'sobe', inconsciente: 'pulsa', abencoado: 'pulsa', protegido: 'gira', inspirado: 'pulsa', concentrando: 'gira', marcado: 'gira',
+};
+/** Aparência do token: {cores, movimento}. As cores são as dos dois efeitos mais visíveis; null sem efeito ou morto, que tem visual próprio. */
+export function auraDe(peca) {
+  const ids = Object.keys(MOVIMENTOS);
+  const lugar = (id) => (ids.includes(id) ? ids.indexOf(id) : ids.length);
+  const [primeiro, segundo = primeiro] = efeitosDe(peca).map(([id]) => id).sort((a, b) => lugar(a) - lugar(b));
+  return primeiro && primeiro !== 'morto' ? { cores: [EFEITOS[primeiro][2], EFEITOS[segundo][2]], movimento: MOVIMENTOS[primeiro] ?? 'pulsa' } : null;
+}
+
 const SVG = 'http://www.w3.org/2000/svg';
 export function iconeEfeito(id) {
   const [, traco, cor] = EFEITOS[id];

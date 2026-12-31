@@ -1,7 +1,7 @@
 // Tabletop: o mestre põe um mapa na mesa e todos veem as peças se moverem ao vivo.
 import { CLIMAS, MEIO_DIA, ateHora, brilhoDosTokens, corDoCeu, corDoMapa, criarClima, formatarHora, horaCerta, lerHora } from './ambiente.js';
 import { emCombate, lerPv, naOrdem, novoPv, passarVez } from './combate.js';
-import { EFEITOS, efeitosDe, iconeEfeito } from './efeitos.js';
+import { EFEITOS, auraDe, efeitosDe, iconeEfeito } from './efeitos.js';
 import { ajustarTamanho, casaLivre, distancia, encaixar, gradeInicial, iniciais, limitar, nomeLivre } from './grade.js';
 import { prepararMapa } from './imagem.js';
 import * as nuvem from './nuvem.js';
@@ -299,10 +299,11 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
     const nome = h('span', { class: 'nome-peca' });
     const pv = barraPv();
     const efeitos = h('span', { class: 'efeitos' });
-    const el = h('button', { type: 'button', class: 'peca', onkeydown: (e) => tecla(e, peca(id)) }, figura, efeitos, h('span', { class: 'etiquetas' }, pv.el, nome));
+    const aura = h('span', { class: 'aura', hidden: true });
+    const el = h('button', { type: 'button', class: 'peca', onkeydown: (e) => tecla(e, peca(id)) }, figura, aura, efeitos, h('span', { class: 'etiquetas' }, pv.el, nome));
     el.dataset.id = id;
     camada.append(el);
-    return { el, figura, nome, pv, efeitos };
+    return { el, figura, nome, pv, efeitos, aura };
   }
   function desenharPecas() {
     const lista = cena() ? pecas : [];
@@ -326,6 +327,10 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       const nomesEfeitos = efeitos.map(([, nome]) => nome).join(', ');
       if (no.el.title !== nomesEfeitos) {
         no.el.title = nomesEfeitos;
+        const visual = auraDe(p);
+        no.aura.hidden = !visual;
+        no.el.dataset.movimento = visual?.movimento ?? '';
+        visual?.cores.forEach((cor, i) => no.aura.style.setProperty(`--cor${i + 1}`, cor));
         // no token cabem quatro; o resto vira um número
         const cabem = efeitos.length > 4 ? 3 : 4;
         no.efeitos.replaceChildren(...efeitos.slice(0, cabem).map(([id]) => h('i', {}, iconeEfeito(id))), ...(efeitos.length > cabem ? [h('i', {}, `+${efeitos.length - cabem}`)] : []));
