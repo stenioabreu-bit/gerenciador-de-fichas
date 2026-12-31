@@ -1,5 +1,6 @@
 // Tabletop: o mestre põe um mapa na mesa e todos veem as peças se moverem ao vivo.
 import { CLIMAS, MEIO_DIA, ateHora, brilhoDosTokens, corDoCeu, corDoMapa, criarClima, formatarHora, horaCerta, lerHora } from './ambiente.js';
+import { emCombate, lerPv, naOrdem, novoPv, passarVez } from './combate.js';
 import { ajustarTamanho, casaLivre, distancia, encaixar, gradeInicial, iniciais, limitar, nomeLivre } from './grade.js';
 import { prepararMapa } from './imagem.js';
 import * as nuvem from './nuvem.js';
@@ -14,10 +15,11 @@ const TOQUE_DUPLO = 400; // ms
 const decimal = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
 
 /**
- * fichas() devolve [{id, nome, dono, donoNome}] das que a pessoa pode abrir. abrirFicha(id), publicarVida(id) e
- * rolarIniciativa(peca) ficam com quem conhece as fichas. Devolve {tela, fechar}.
+ * fichas() devolve [{id, nome, dono, donoNome}] das que a pessoa pode abrir. abrirFicha(id), publicarVida(id),
+ * mudarPv(id, mudanca) e rolarIniciativa(peca, secreta) ficam com quem conhece as fichas.
+ * Devolve {tela, fechar, rolarPelaFicha}.
  */
-export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVida, rolarIniciativa }) {
+export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVida, mudarPv, rolarIniciativa }) {
   const falhou = (erro) => tentar(() => Promise.reject(erro), 'O tabletop não carregou.');
   let cenas = null; // o jogador só tem a que está na mesa
   let naMesa; // id do mapa que os jogadores veem; undefined enquanto carrega
@@ -31,7 +33,7 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
   let entrarOculta = false;
   let fechado = false;
   const telaLarga = matchMedia('(min-width: 60rem)').matches;
-  let painelAberto = telaLarga;
+  let painel = telaLarga ? 'tokens' : ''; // 'tokens', 'combate' ou '' (fechado)
   let pararCena = [];
 
   const cena = () => cenas?.find((c) => c.id === vendo) ?? null;
@@ -128,7 +130,7 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       const { imagem, largura, altura } = await prepararMapa(arquivo);
       const nome = arquivo.name.replace(/\.[^.]+$/, '').slice(0, 80);
       ver(await nuvem.criarCena({ nome, largura, altura, grade: gradeInicial(arquivo.name, largura, altura) }, imagem));
-      painelAberto = true;
+      painel = 'tokens';
     }, 'O mapa não foi enviado.');
     enviando = false;
     atualizarTela();
@@ -239,19 +241,17 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
   function relogio() {
     const mostrador = [ceu, horario];
     if (!mestre) return h('div', { class: 'relogio flutuante', hidden: () => !cena() }, mostrador);
-    const digitada = h('input', { maxLength: 5, autocomplete: 'off', onchange: () => {
-      const nova = lerHora(digitada.value);
+    const digitar = (texto) => {
+      const nova = lerHora(texto);
       if (nova === null) aviso('Escreva a hora assim: 18:30.', true);
       else mudarHora(nova);
-      digitada.value = formatarHora(hora);
-    } });
-    vivo(() => document.activeElement !== digitada && (digitada.value = formatarHora(hora)));
+    };
     return h(
       'details',
       { class: 'relogio flutuante', open: telaLarga, hidden: () => !cena() },
       h('summary', { 'aria-label': 'Hora e clima' }, mostrador),
       h('div', { class: 'passar' }, PASSOS.map(([minutos, nome]) => h('button', { type: 'button', onclick: () => mudarHora(hora + minutos) }, nome))),
-      h('div', { class: 'linha' }, h('label', { class: 'campo' }, h('span', {}, 'Hora'), digitada), campo({ rotulo: 'Clima deste mapa', tipo: 'select', opcoes: [['', 'Tempo aberto'], ...Object.entries(CLIMAS).map(([id, { nome }]) => [id, nome])], ler: () => cena()?.clima ?? '', gravar: (clima) => ajustar({ clima }) })),
+      h('div', { class: 'linha' }, campo({ rotulo: 'Hora', maxLength: 5, autocomplete: 'off', aoSair: true, ler: () => formatarHora(hora), gravar: digitar }), campo({ rotulo: 'Clima deste mapa', tipo: 'select', opcoes: [['', 'Tempo aberto'], ...Object.entries(CLIMAS).map(([id, { nome }]) => [id, nome])], ler: () => cena()?.clima ?? '', gravar: (clima) => ajustar({ clima }) })),
       campo({ rotulo: 'A luz deste mapa segue a hora', tipo: 'checkbox', ler: () => cena()?.luz !== false, gravar: (sim) => ajustar({ luz: sim }) }),
     );
   }
@@ -273,16 +273,34 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
     el.style.top = `${y}px`;
     el.style.width = el.style.height = `${p.tamanho * cena().grade.tamanho}px`;
   };
+  /** Imagem do token na figura; até ela chegar, ou sem ela, as iniciais. */
+  function porImagem(figura, p, falhou) {
+    figura.replaceChildren(h('span', {}, iniciais(p.nome)));
+    imagemToken(p.token).then((url) => url && figura.replaceChildren(h('img', { src: url, alt: '', draggable: false })), falhou);
+  }
+  /** Barra com os PV; mostrar(null) a esconde. */
+  function barraPv() {
+    const cheio = h('i', {});
+    const numeros = h('b', {});
+    const el = h('span', { class: 'pv-peca' }, cheio, numeros);
+    const mostrar = (vida) => {
+      el.hidden = !vida;
+      if (!vida) return;
+      const parte = limitar(vida.pv / vida.maximo, 0, 1);
+      el.dataset.estado = parte > 0.5 ? 'bem' : parte > 0.25 ? 'ferido' : 'grave';
+      cheio.style.width = `${parte * 100}%`;
+      numeros.textContent = `${vida.pv}/${vida.maximo}${vida.temporario ? ` +${vida.temporario}` : ''}`;
+    };
+    return { el, mostrar };
+  }
   function criarNo(id) {
     const figura = h('span', { class: 'figura' });
     const nome = h('span', { class: 'nome-peca' });
-    const cheio = h('i', {});
-    const numeros = h('b', {});
-    const pv = h('span', { class: 'pv-peca' }, cheio, numeros);
-    const el = h('button', { type: 'button', class: 'peca', onkeydown: (e) => tecla(e, peca(id)) }, figura, h('span', { class: 'etiquetas' }, pv, nome));
+    const pv = barraPv();
+    const el = h('button', { type: 'button', class: 'peca', onkeydown: (e) => tecla(e, peca(id)) }, figura, h('span', { class: 'etiquetas' }, pv.el, nome));
     el.dataset.id = id;
     camada.append(el);
-    return { el, figura, nome, pv, cheio, numeros };
+    return { el, figura, nome, pv };
   }
   function desenharPecas() {
     const lista = cena() ? pecas : [];
@@ -297,25 +315,16 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       const no = nos.get(p.id);
       if (no.token !== p.token) {
         no.token = p.token;
-        no.figura.replaceChildren(h('span', {}, iniciais(p.nome)));
-        imagemToken(p.token).then(
-          (url) => url && no.figura.replaceChildren(h('img', { src: url, alt: '', draggable: false })),
-          () => delete no.token, // sem conexão: tenta de novo no próximo desenho
-        );
+        porImagem(no.figura, p, () => delete no.token); // sem conexão: tenta de novo no próximo desenho
       }
       no.nome.textContent = p.nome;
       const vida = vidaDe(p);
-      no.pv.hidden = !vida;
-      if (vida) {
-        const parte = limitar(vida.pv / vida.maximo, 0, 1);
-        no.pv.dataset.estado = parte > 0.5 ? 'bem' : parte > 0.25 ? 'ferido' : 'grave';
-        no.cheio.style.width = `${parte * 100}%`;
-        no.numeros.textContent = `${vida.pv}/${vida.maximo}${vida.temporario ? ` +${vida.temporario}` : ''}`;
-      }
+      no.pv.mostrar(vida);
       no.el.setAttribute('aria-label', `${p.nome}${vida ? `, ${vida.pv} de ${vida.maximo} PV` : ''}, coluna ${Math.floor(p.x) + 1}, linha ${Math.floor(p.y) + 1}${p.oculta ? ', oculta' : ''}`);
       no.el.classList.toggle('minha', podeMover(p));
       no.el.classList.toggle('oculta', p.oculta);
       no.el.classList.toggle('escolhida', p.id === escolhida);
+      no.el.classList.toggle('na-vez', p.id === combate()?.vez);
       no.el.style.zIndex = p.id === escolhida ? 25 : Math.round(20 - p.tamanho * 2); // as grandes ficam embaixo
       if (p.id === escolhida && puxador.parentNode !== no.el) no.el.append(puxador);
       const noAr = Boolean(arrasto?.moveu && arrasto.peca?.id === p.id);
@@ -323,8 +332,9 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       if (!noAr) situar(no.el, p);
     }
   }
-  /** PV a mostrar embaixo da peça. Os das fichas do próprio mestre só aparecem para ele. */
+  /** PV a mostrar. Os das fichas do mestre só aparecem para ele; os de peça sem ficha, para quem a move. */
   const vidaDe = (p) => {
+    if (!p.ficha) return podeMover(p) && p.pvMaximo ? { pv: p.pv, maximo: p.pvMaximo, temporario: 0 } : null;
     const vida = vidas?.[p.ficha];
     return vida && (mestre || vida.deJogador) ? vida : null;
   };
@@ -359,6 +369,7 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
   };
   const tirar = (p) => {
     escolhida = null;
+    largarVez(p);
     tentar(() => nuvem.apagarPeca(vendo, p.id), 'A peça não foi tirada.');
     atualizarTela();
   };
@@ -386,15 +397,88 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
     const c = cena();
     if (!c) return aviso(mestre ? 'Envie um mapa antes de pôr tokens.' : 'O mestre ainda não pôs um mapa na mesa.');
     const { x, y } = noMapa(ponto);
-    // outra cópia do mesmo token entra no tamanho das que já estão no mapa
-    const { tamanho } = pecas.find((p) => p.token === token.id) ?? token;
+    // outra cópia do mesmo token entra com o tamanho e o total de PV das que já estão no mapa
+    const { tamanho, pvMaximo } = pecas.find((p) => p.token === token.id) ?? token;
     const meia = (tamanho * c.grade.tamanho) / 2;
     const casa = casaLivre(c, pecas, encaixar(c, x - meia, y - meia, tamanho), tamanho);
     const dona = fichas().find((f) => f.id === token.ficha);
     if (dona) publicarVida(dona.id);
-    const nova = { ...casa, token: token.id, dono: dona?.dono ?? token.dono, ...(dona && { ficha: dona.id }), nome: nomeLivre(token.nome, pecas.map((p) => p.nome)), tamanho, oculta: entrarOculta };
+    const nova = { ...casa, token: token.id, dono: dona?.dono ?? token.dono, ...(dona && { ficha: dona.id }), ...(pvMaximo && { pv: pvMaximo, pvMaximo }), nome: nomeLivre(token.nome, pecas.map((p) => p.nome)), tamanho, oculta: entrarOculta };
     tentar(() => nuvem.criarPeca(c.id, nova), 'A peça não entrou no mapa.');
   }
+
+  // ---------- combate
+  // a iniciativa fica em cada peça; a rodada e a vez, no mapa
+  const combate = () => cena()?.combate ?? null;
+  const ordem = () => naOrdem(pecas);
+  function mudarCombate(novo) {
+    const alvo = cena();
+    alvo.combate = novo;
+    atualizarTela();
+    tentar(() => nuvem.mudarCena(alvo.id, { combate: novo }), 'O turno não mudou para a mesa.');
+  }
+  const passar = (passo) => mudarCombate(passarVez(ordem(), combate(), passo));
+  /** Quem sai do combate na própria vez deixa a vez com o próximo. */
+  function largarVez(p) {
+    if (!mestre || combate()?.vez !== p.id) return;
+    if (ordem().length > 1) passar(1);
+    else mudarCombate(null);
+  }
+  function sairDoCombate(p) {
+    largarVez(p);
+    mudarPeca(p, { iniciativa: null });
+  }
+  function encerrar() {
+    if (!confirm('Encerrar o combate e limpar a iniciativa de todos?')) return;
+    mudarCombate(null);
+    ordem().forEach((p) => mudarPeca(p, { iniciativa: null }));
+  }
+  const rolarPor = (p, secreta) => mudarPeca(p, { iniciativa: rolarIniciativa(p, secreta) });
+  /** Iniciativa clicada na ficha: vale para a peça ligada a ela. Devolve se havia uma. */
+  function rolarPelaFicha(id) {
+    const ligadas = pecas.filter((p) => p.ficha === id && podeMover(p));
+    const p = ligadas.find((l) => l.id === escolhida) ?? ligadas[0];
+    if (p) rolarPor(p);
+    return Boolean(p);
+  }
+  const temFicha = (p) => fichas().some((f) => f.id === p.ficha);
+  const podeMudarPv = (p) => (p.ficha ? temFicha(p) : podeMover(p));
+  function digitarPv(p, texto) {
+    if (!texto.trim()) return;
+    const mudanca = lerPv(texto);
+    if (!mudanca) return aviso('Escreva -5 para dano, +5 para cura ou 12 para trocar os PV.', true);
+    if (p.ficha) return mudarPv(p.ficha, mudanca);
+    const novos = novoPv(p, mudanca);
+    if (novos) mudarPeca(p, novos);
+    else aviso(`Escreva primeiro o total de PV de ${p.nome}, como 20.`, true);
+  }
+  function mostrarNoMapa(p) {
+    const { tamanho } = cena().grade;
+    const { x, y } = emPixels(casaDe(p));
+    camera.x = palco.clientWidth / 2 - (x + (p.tamanho * tamanho) / 2) * camera.zoom;
+    camera.y = palco.clientHeight / 2 - (y + (p.tamanho * tamanho) / 2) * camera.zoom;
+    camera.mexida = true;
+    aplicarCamera();
+    tocar(p.id);
+  }
+
+  let turnoVisto = null;
+  /** Abre a lista quando o combate começa e avisa o jogador na vez dele. */
+  function acompanharTurno() {
+    const atual = combate();
+    const turno = atual && `${vendo} ${atual.rodada} ${atual.vez}`;
+    if (turno === turnoVisto) return;
+    if (!turnoVisto && telaLarga) painel = 'combate';
+    turnoVisto = turno;
+    const p = peca(atual?.vez);
+    if (p && !mestre && podeMover(p)) aviso(`É a sua vez: ${p.nome}.`);
+  }
+  const textoTurno = () => {
+    if (!combate()) return '';
+    const p = peca(combate().vez);
+    // o jogador não recebe as peças ocultas
+    return `Rodada ${combate().rodada}${p || !mestre ? `: vez de ${p?.nome ?? 'alguém do mestre'}` : ''}`;
+  };
 
   // ---------- arrastar e redimensionar peças, mover o mapa e pinça
   // arrasto: {inicio, moveu, tocada, peca, alvo}; tocada é o id da peça sob o dedo, mesmo que não seja da pessoa; com "tamanho" (o inicial), a peça muda de tamanho em vez de lugar
@@ -553,11 +637,11 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
     return mestre ? 'Nenhum mapa ainda. Envie a imagem do primeiro para começar.' : 'O mestre ainda não pôs um mapa na mesa.';
   };
 
-  /** Sem peça escolhida, o jogador com uma só peça ligada a ficha rola por ela. */
-  const minhaPeca = () => {
-    const minhas = mestre ? [] : pecas.filter((p) => p.dono === usuario.uid && p.ficha);
-    return minhas.length === 1 ? minhas[0] : null;
+  const alternarPainel = (qual) => () => {
+    painel = painel === qual ? '' : qual;
+    atualizarTela();
   };
+  const espadas = () => h('span', { class: 'espadas', 'aria-hidden': 'true' });
 
   const barra = () =>
     h(
@@ -570,8 +654,9 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
             botaoMapa('secundario'),
           ]
         : h('strong', {}, () => cena()?.nome),
-      h('button', { type: 'button', class: 'rolar iniciativa', title: 'Rolar iniciativa pela ficha do token escolhido', onclick: () => rolarIniciativa(peca(escolhida) ?? minhaPeca()) }, h('span', { class: 'espadas', 'aria-hidden': 'true' }), 'Iniciativa'),
-      h('button', { type: 'button', class: 'secundario', 'aria-expanded': () => String(painelAberto), onclick: () => { painelAberto = !painelAberto; atualizarTela(); } }, mestre ? 'Tokens e grade' : 'Tokens'),
+      h('button', { type: 'button', class: 'rolar iniciativa', 'aria-expanded': () => String(painel === 'combate'), onclick: alternarPainel('combate') }, espadas(), 'Iniciativa'),
+      h('strong', { class: 'turno', role: 'status' }, textoTurno),
+      h('button', { type: 'button', class: 'secundario', 'aria-expanded': () => String(painel === 'tokens'), onclick: alternarPainel('tokens') }, mestre ? 'Tokens e grade' : 'Tokens'),
     );
 
   const zoom = () =>
@@ -609,6 +694,59 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       },
       { class: 'barra-peca flutuante' },
     );
+
+  const retrato = (p) => {
+    const figura = h('span', { class: 'figura' });
+    porImagem(figura, p, () => {});
+    return h('button', { type: 'button', class: 'retrato', title: 'Mostrar no mapa; dois cliques abrem a ficha', onclick: () => mostrarNoMapa(peca(p.id)) }, figura, h('span', {}, p.nome, p.oculta && h('small', {}, ' oculta')));
+  };
+  function linhaDaOrdem({ id, ...inicial }) {
+    const p = () => peca(id) ?? { id, ...inicial }; // a peça pode sair do mapa antes de a lista ser refeita
+    const { nome } = inicial;
+    const pv = barraPv();
+    vivo(() => pv.mostrar(vidaDe(p())));
+    const mudarIniciativa = (v) => (v === '' ? sairDoCombate(p()) : mudarPeca(p(), { iniciativa: Number(v) }));
+    return h(
+      'li',
+      { 'aria-current': () => (combate()?.vez === id ? 'step' : null), 'data-caido': () => vidaDe(p())?.pv === 0 },
+      podeMover(p())
+        ? campo({ tipo: 'number', step: 'any', 'aria-label': `Iniciativa de ${nome}`, aoSair: true, ler: () => p().iniciativa, gravar: mudarIniciativa })
+        : h('output', { 'aria-label': `Iniciativa de ${nome}` }, () => p().iniciativa),
+      retrato(p()),
+      podeMover(p()) && h('button', { type: 'button', class: 'apagar', 'aria-label': `Tirar ${nome} do combate`, onclick: () => sairDoCombate(p()) }, '×'),
+      pv.el,
+      podeMudarPv(p()) && campo({ class: 'mudar-pv', placeholder: () => (vidaDe(p()) ? '± PV' : 'PV'), title: '-5 é dano, +5 é cura, 12 troca o valor', 'aria-label': `Dano ou cura em ${nome}`, autocomplete: 'off', aoSair: true, ler: () => '', gravar: (texto) => digitarPv(p(), texto) }),
+    );
+  }
+  const chaveDaLinha = (p) => [p.id, p.nome, p.token, p.oculta, podeMover(p), podeMudarPv(p)];
+  const listaDeCombate = () => {
+    const fora = () => pecas.filter((p) => !emCombate(p) && podeMover(p)).sort((a, b) => a.nome.localeCompare(b.nome));
+    const monstros = () => (mestre ? fora().filter((p) => p.dono === usuario.uid) : []);
+    return h(
+      'section',
+      { class: 'turnos' },
+      h('header', {}, h('h3', {}, () => (combate() ? `Rodada ${combate().rodada}` : 'Iniciativa')), mestre && h('button', { type: 'button', class: 'secundario', hidden: () => !ordem().length, onclick: encerrar }, 'Encerrar')),
+      h('p', { class: 'dica', hidden: () => ordem().length > 0 }, () => (fora().length ? 'Ninguém rolou ainda.' : 'A lista usa as peças do mapa. Ponha um token para rolar.')),
+      bloco(() => ordem().map(chaveDaLinha), () => h('ol', {}, ordem().map(linhaDaOrdem))),
+      mestre &&
+        h(
+          'div',
+          { class: 'acoes' },
+          h('button', { type: 'button', class: 'principal', hidden: () => Boolean(combate()) || !ordem().length, onclick: () => mudarCombate({ rodada: 1, vez: ordem()[0].id }) }, 'Começar combate'),
+          h('button', { type: 'button', class: 'secundario', hidden: () => !combate(), onclick: () => passar(-1) }, 'Anterior'),
+          h('button', { type: 'button', class: 'principal', hidden: () => !combate(), onclick: () => passar(1) }, 'Próximo turno'),
+        ),
+      bloco(
+        () => fora().map(chaveDaLinha),
+        () =>
+          fora().length > 0 && [
+            h('header', {}, h('h4', {}, 'Ainda não rolaram'), monstros().length > 1 && h('button', { type: 'button', class: 'secundario', title: 'As rolagens aparecem só para você', onclick: () => monstros().forEach((p) => rolarPor(p, true)) }, 'Rolar monstros')),
+            h('ul', {}, fora().map((p) => h('li', {}, retrato(p), h('button', { type: 'button', class: 'rolar iniciativa', 'aria-label': `Rolar iniciativa de ${p.nome}`, onclick: () => rolarPor(peca(p.id)) }, espadas(), 'Rolar')))),
+          ],
+        { class: 'fora' },
+      ),
+    );
+  };
 
   const colecao = () =>
     h(
@@ -670,12 +808,14 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
 
   return {
     tela: () => {
+      vivo(acompanharTurno);
       vivo(desenharMapa);
       vivo(desenharPecas);
       vivo(desenharHora);
       palco.replaceChildren(plano, telaClima, h('p', { class: 'situacao', hidden: () => !situacao() }, situacao), relogio(), zoom(), barraPeca());
-      return [barra(), h('div', { class: 'mesa-tabletop' }, palco, h('aside', { class: 'painel', hidden: () => !painelAberto }, colecao(), mestre && ajustesDoMapa()))];
+      return [barra(), h('div', { class: 'mesa-tabletop' }, palco, h('aside', { class: 'painel', hidden: () => !painel }, h('div', { hidden: () => painel !== 'combate' }, listaDeCombate()), h('div', { hidden: () => painel !== 'tokens' }, colecao(), mestre && ajustesDoMapa())))];
     },
+    rolarPelaFicha,
     fechar: () => {
       gravarAjustes();
       fechado = true;

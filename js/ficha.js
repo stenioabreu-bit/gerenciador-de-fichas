@@ -2,7 +2,7 @@
 import { mandarDescricao, rolarExpressao, rolarTeste } from './chat.js';
 import { escolher } from './escolher.js';
 import { gerarPdf } from './impressao.js';
-import { ATRIBUTOS, PERICIAS, calcularAtaque, comBonus, comSinal, descansoLongo, emMetros } from './regras.js';
+import { ATRIBUTOS, PERICIAS, alterarPv, calcularAtaque, comBonus, comSinal, descansoLongo, emMetros } from './regras.js';
 import { aviso, bloco, campo, h, janela } from './tela.js';
 
 export const paragrafos = (texto) => (texto ?? '').split('\n').filter(Boolean).map((t) => h('p', {}, t));
@@ -119,10 +119,7 @@ function vida({ ctx, entrada, automatico }) {
   const alterar = (sinal) => {
     const n = Math.abs(Math.trunc(Number(quanto.value))) || 0;
     if (!n) return quanto.focus();
-    const { ficha, calc } = ctx;
-    const absorvido = sinal < 0 ? Math.min(ficha.pvTemporario, n) : 0;
-    const pv = Math.max(0, Math.min(calc.pvMaximo, ficha.pv + sinal * (n - absorvido)));
-    ctx.aplicar({ pv, pvTemporario: ficha.pvTemporario - absorvido, ...(pv > 0 && { mortes: { sucessos: 0, falhas: 0 } }) });
+    ctx.aplicar(alterarPv(ctx.ficha, ctx.calc, sinal * n));
     quanto.value = '';
   };
   const usarDadoVida = () => {
@@ -143,7 +140,7 @@ function vida({ ctx, entrada, automatico }) {
       'div',
       { class: 'numeros' },
       automatico('ca', 'Classe de armadura', () => ctx.calc.caCalculada, { min: 0 }),
-      h('div', { class: 'campo' }, h('span', {}, 'Iniciativa'), h('button', { type: 'button', class: 'rolar', onclick: () => rolarTeste('Iniciativa', ctx.calc.mods.dex) }, () => comSinal(ctx.calc.mods.dex))),
+      h('div', { class: 'campo' }, h('span', {}, 'Iniciativa'), h('button', { type: 'button', class: 'rolar', onclick: ctx.rolarIniciativa }, () => comSinal(ctx.calc.mods.dex))),
       automatico('deslocamento', 'Deslocamento (m)', () => String(ctx.calc.deslocamentoCalculado).replace('.', ','), { min: 0, step: 0.5 }),
       h('div', { class: 'campo' }, h('span', {}, 'Proficiência'), h('output', {}, () => comSinal(ctx.calc.prof))),
       h('div', { class: 'campo' }, h('span', {}, 'Percepção passiva'), h('output', {}, () => ctx.calc.percepcaoPassiva)),

@@ -2,7 +2,7 @@
 import { conectar, criarChat, rolarTeste } from './chat.js';
 import { resumo, telaFicha } from './ficha.js';
 import * as nuvem from './nuvem.js';
-import { calcular, normalizarFicha, rolagensDaFicha } from './regras.js';
+import { alterarPv, calcular, normalizarFicha, rolagensDaFicha } from './regras.js';
 import { abrirTabletop } from './tabletop.js';
 import { atualizarTela, aviso, bloco, h, janela, montar, tentar } from './tela.js';
 
@@ -64,12 +64,17 @@ function rolagensPorNome() {
 }
 
 // ---------- fichas no tabletop
-/** Rola pela ficha do token escolhido ou, sem token, pela da pessoa. O mestre rola um d20 puro para token sem ficha. */
-function rolarIniciativa(peca) {
-  const semFicha = sessao.mestre && peca;
-  const lida = lerFicha(peca?.ficha) ?? (semFicha ? null : aberta ?? lerFicha(minhaFicha()?.id));
-  if (!lida && !semFicha) return aviso(sessao.mestre ? 'Toque em um token do mapa para rolar a iniciativa dele.' : 'Toque no seu token ligado à ficha para rolar a iniciativa.');
-  rolarTeste('Iniciativa', lida?.calc.mods.dex ?? 0, { quem: lida?.ficha.nome || peca?.nome, secreta: peca?.oculta });
+/** Rola pela ficha da peça e devolve o total. Sem ficha, o jogador usa a única que tem e o mestre rola um d20 puro. */
+function rolarIniciativa(peca, secreta = peca.oculta) {
+  const lida = lerFicha(peca.ficha) ?? (sessao.mestre ? null : lerFicha(minhaFicha()?.id));
+  return rolarTeste('Iniciativa', lida?.calc.mods.dex ?? 0, { quem: lida?.ficha.nome || peca.nome, secreta });
+}
+/** mudanca vem de lerPv(): dano, cura ou valor novo escrito na lista de combate. */
+function mudarPv(id, { quanto, pv }) {
+  const { ficha, calc } = lerFicha(id);
+  const mudancas = quanto === undefined ? { pv: Math.min(pv, calc.pvMaximo) } : alterarPv(ficha, calc, quanto);
+  if (aberta?.id === id) return aberta.aplicar(mudancas);
+  tentar(() => Promise.all([nuvem.salvarFicha(id, mudancas), publicarVida(id, { ficha: { ...ficha, ...mudancas }, calc })]), 'Os PV não foram salvos.');
 }
 /** Deixa a mesa ver no mapa os PV desta ficha. */
 function publicarVida(id, { ficha, calc } = lerFicha(id)) {
@@ -238,6 +243,8 @@ function abrir(id) {
       clearTimeout(espera);
       espera = setTimeout(gravarAgora, 700);
     },
+    // com o mapa aberto, o resultado entra também na lista de combate
+    rolarIniciativa: () => tabletop?.rolarPelaFicha(id) || rolarTeste('Iniciativa', ctx.calc.mods.dex),
     apagar: () => {
       if (!confirm(`Apagar a ficha de ${ficha.nome || 'personagem sem nome'}? Não dá para desfazer.`)) return;
       clearTimeout(espera);
@@ -312,6 +319,7 @@ function navegar() {
       abrirFicha: abrirPorCima,
       publicarVida: (id) => tentar(() => publicarVida(id), 'Os PV não apareceram no mapa.'),
       rolarIniciativa,
+      mudarPv,
     });
     return desenhar();
   }

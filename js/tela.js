@@ -70,8 +70,8 @@ export const atualizarTela = () => {
   for (const f of lista) f();
 };
 
-/** Campo ligado a objeto[chave]; quem chama decide como guardar em aoMudar. */
-export function campo({ rotulo, ler, gravar, tipo = 'text', opcoes, ...atributos }) {
+/** Campo que mostra ler() e guarda com gravar(valor): a cada letra ou, com aoSair, só com Enter ou ao sair dele. */
+export function campo({ rotulo, ler, gravar, tipo = 'text', opcoes, aoSair = false, ...atributos }) {
   const valor = () => ler() ?? '';
   let el;
   if (tipo === 'select') {
@@ -86,7 +86,10 @@ export function campo({ rotulo, ler, gravar, tipo = 'text', opcoes, ...atributos
     if (marca) el.checked = Boolean(ler());
     else if (document.activeElement !== el && el.value !== String(valor())) el.value = valor();
   });
-  el.addEventListener(marca || tipo === 'select' ? 'change' : 'input', () => gravar(marca ? el.checked : el.value));
+  el.addEventListener(marca || tipo === 'select' || aoSair ? 'change' : 'input', () => {
+    gravar(marca ? el.checked : el.value);
+    if (aoSair) el.value = valor();
+  });
   if (tipo === 'number') el.addEventListener('blur', () => (el.value = valor()));
   return rotulo ? h('label', { class: marca ? 'marcar' : 'campo' }, h('span', {}, rotulo), el) : el;
 }

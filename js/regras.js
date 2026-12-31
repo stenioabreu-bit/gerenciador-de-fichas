@@ -224,6 +224,13 @@ export const rolagensDaFicha = (ficha, calc) => [
   }),
 ];
 
+/** Mudanças ao sofrer dano (negativo) ou receber cura. O dano gasta primeiro os PV temporários. */
+export function alterarPv(ficha, { pvMaximo }, quanto) {
+  const absorvido = quanto < 0 ? Math.min(ficha.pvTemporario, -quanto) : 0;
+  const pv = Math.max(0, Math.min(pvMaximo, ficha.pv + quanto + absorvido));
+  return { pv, pvTemporario: ficha.pvTemporario - absorvido, ...(pv > 0 && { mortes: { sucessos: 0, falhas: 0 } }) };
+}
+
 /** Mudanças de um descanso longo, para aplicar com Object.assign. */
 export const descansoLongo = (ficha, { pvMaximo }) => ({
   pv: pvMaximo,

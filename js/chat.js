@@ -96,8 +96,12 @@ const DESTAQUES = { 20: 'critico', 1: 'falha' };
 const publicarRolagem = (titulo, { total, detalhe, natural }, secreta, quem = pessoa?.rola() ?? '') =>
   publicar({ quem: quem.slice(0, 200), titulo: titulo.slice(0, 200), total, detalhe: detalhe.slice(0, 1000), destaque: DESTAQUES[natural] ?? '' }, secreta);
 
-/** Teste de d20 clicado na ficha ou no tabletop. */
-export const rolarTeste = (nome, bonus, { secreta, quem } = {}) => publicarRolagem(tituloTeste(nome, bonus), rolar(comBonus('1d20', bonus)), secreta, quem);
+/** Teste de d20 clicado na ficha ou no tabletop. Devolve o total. */
+export function rolarTeste(nome, bonus, { secreta, quem } = {}) {
+  const r = rolar(comBonus('1d20', bonus));
+  publicarRolagem(tituloTeste(nome, bonus), r, secreta, quem);
+  return r.total;
+}
 
 /** Mostra à mesa o texto de uma habilidade ou magia. */
 export const mandarDescricao = (nome, texto) =>

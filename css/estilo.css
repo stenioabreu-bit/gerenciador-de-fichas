@@ -974,6 +974,20 @@ summary:has(.para-chat) {
 .peca.escolhida .figura {
   box-shadow: 0 0 0 calc(3px / var(--zoom)) #fff, 0 0 0 calc(6px / var(--zoom)) var(--caneta);
 }
+/* de quem é a vez no combate */
+.peca.na-vez::before {
+  content: '';
+  position: absolute;
+  inset: calc(-7px / var(--zoom));
+  border: calc(4px / var(--zoom)) dashed var(--latao);
+  border-radius: 50%;
+  animation: girar 14s linear infinite;
+}
+@keyframes girar {
+  to {
+    transform: rotate(1turn);
+  }
+}
 .puxador {
   position: absolute;
   right: 0;
@@ -1232,10 +1246,100 @@ details.relogio > :not(summary) {
   align-items: center;
   gap: 0.5rem;
 }
-.painel > div > section {
+.painel > div > div > section {
   margin-top: 1.5rem;
   padding-top: 1.25rem;
   border-top: 1.5px solid var(--linha);
+}
+/* lista de combate */
+.turno:empty {
+  display: none;
+}
+.turno {
+  color: var(--latao);
+}
+.turnos {
+  --zoom: 1; /* a barra de PV é a mesma do mapa */
+}
+.turnos li {
+  display: grid;
+  grid-template-columns: 2.6rem minmax(0, 1fr) 3.4rem;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+  padding: 0.4rem;
+  border-top: 1.5px solid var(--linha);
+}
+.turnos li[aria-current] {
+  background: #332a12;
+  box-shadow: inset 5px 0 0 var(--latao);
+}
+.turnos li[data-caido] .retrato {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.turnos ol input[type='number'],
+.turnos ol output {
+  grid-row: span 2;
+  padding: 0;
+  border: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  text-align: center;
+}
+.turnos .retrato {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.turnos .retrato small {
+  color: var(--tinta-clara);
+  font-weight: 400;
+}
+.turnos .figura {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.turnos .apagar {
+  justify-self: end;
+  width: 2rem;
+  height: 2rem;
+  font-size: 1.4rem;
+}
+.turnos .pv-peca {
+  grid-column: 2;
+}
+.turnos .mudar-pv {
+  grid-column: 3;
+  min-height: 1.75rem;
+  padding: 0 0.2rem;
+  text-align: center;
+}
+.turnos .acoes .principal {
+  flex: 1;
+}
+.turnos .fora:empty {
+  display: none;
+}
+.turnos .fora > * + * {
+  margin-top: 0.5rem;
+}
+.turnos .fora header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.turnos .fora li {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 .tokens {
   display: grid;
@@ -1717,5 +1821,6 @@ body:has(.abrir-chat:not([hidden])) .painel {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    animation: none !important;
   }
 }
