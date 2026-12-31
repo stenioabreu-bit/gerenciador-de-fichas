@@ -1,6 +1,6 @@
 // Ponto de entrada: login, lista de fichas, mesa e gravação automática.
 import { conectar, criarChat, rolarTeste } from './chat.js';
-import { resumo, telaFicha } from './ficha.js';
+import { resumo, rolagensDosTextos, telaFicha } from './ficha.js';
 import * as nuvem from './nuvem.js';
 import { alterarPv, calcular, normalizarFicha, rolagensDaFicha } from './regras.js';
 import { abrirTabletop } from './tabletop.js';
@@ -60,7 +60,7 @@ function lerFicha(id) {
 }
 function rolagensPorNome() {
   const lida = aberta ?? lerFicha(minhaFicha()?.id);
-  return lida ? rolagensDaFicha(lida.ficha, lida.calc) : [];
+  return lida ? [...rolagensDaFicha(lida.ficha, lida.calc), ...rolagensDosTextos({ ...lida, livro })] : [];
 }
 
 // ---------- fichas no tabletop

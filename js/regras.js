@@ -1,4 +1,5 @@
 // Regras do D&D 5e (2014) e formato das fichas. Sem DOM: roda também nos testes.
+import { gifDoTipo, gifEscolhido } from './gifs.js';
 
 export const ATRIBUTOS = { str: 'Força', dex: 'Destreza', con: 'Constituição', int: 'Inteligência', wis: 'Sabedoria', cha: 'Carisma' };
 
@@ -41,6 +42,7 @@ const mapa = (chaves, tipo) => objeto(Object.fromEntries(chaves.map((k) => [k, t
 const umDe = (opcoes, padrao) => (v) => (opcoes.includes(v) ? v : padrao);
 const varios = (opcoes) => (v) => (Array.isArray(v) ? opcoes.filter((o) => v.includes(o)) : []);
 
+const gif = (v) => (typeof v === 'string' && v.length <= 500 ? v : ''); // ver gifs.js
 const link = (v) => (typeof v === 'string' && v.startsWith(URL_WIKI) ? v : '');
 const atributo = umDe(CHAVES, null);
 const nivel = numero(1, 20, 1);
@@ -117,9 +119,10 @@ export const normalizarFicha = objeto({
   dadosVidaGastos: numero(0, 20, 0),
   mortes: objeto({ sucessos: numero(0, 3, 0), falhas: numero(0, 3, 0) }),
   espacosGastos: (v) => Array.from({ length: 9 }, (_, i) => numero(0, 20, 0)(v?.[i])),
-  ataques: lista(objeto({ nome: texto, atributo: umDe(CHAVES, 'str'), proficiente: logico, bonus: numero(-20, 20, 0), dano: texto, tipo: texto, danoSemAtributo: logico })),
-  magias: lista(objeto({ id: texto, nome: texto, nivel: numero(0, 9, 0), texto, preparada: logico })), // id = magia do livro
+  ataques: lista(objeto({ nome: texto, atributo: umDe(CHAVES, 'str'), proficiente: logico, bonus: numero(-20, 20, 0), dano: texto, tipo: texto, danoSemAtributo: logico, gif })),
+  magias: lista(objeto({ id: texto, nome: texto, nivel: numero(0, 9, 0), texto, preparada: logico, gif })), // id = magia do livro
   talentos: itens,
+  gifs: (v) => Object.fromEntries(Object.entries(v && !Array.isArray(v) && typeof v === 'object' ? v : {}).slice(0, 300).map(([nome, g]) => [nome.slice(0, 200), gif(g)])), // das habilidades, pelo nome
   proficiencias: texto,
   equipamento: texto,
   dinheiro: texto,
@@ -210,6 +213,9 @@ export const calcularAtaque = (ataque, { mods, prof }) => ({
   dano: (ataque.danoSemAtributo ? 0 : mods[ataque.atributo]) + ataque.bonus, // magias e a segunda arma não somam o atributo
 });
 
+/** GIF que vai com o ataque: o escolhido ou o do tipo de dano. */
+export const gifDoAtaque = (ataque) => gifEscolhido(ataque.gif, gifDoTipo(ataque.tipo, 'cortante'));
+
 /** Tudo que a ficha rola, para o chat achar pelo nome: testes de d20 têm bonus; danos têm expressao. */
 export const rolagensDaFicha = (ficha, calc) => [
   ...Object.entries(ATRIBUTOS).map(([a, nome]) => ({ nome, bonus: calc.mods[a], atributo: true })),
@@ -220,7 +226,7 @@ export const rolagensDaFicha = (ficha, calc) => [
   ...ficha.ataques.flatMap((ataque) => {
     const { acerto, dano } = calcularAtaque(ataque, calc);
     const nome = ataque.nome || 'Ataque';
-    return [{ nome: `Ataque com ${nome}`, bonus: acerto }, { nome: `Dano de ${nome}`, expressao: comBonus(ataque.dano, dano) }];
+    return [{ nome: `Ataque com ${nome}`, bonus: acerto, gif: gifDoAtaque(ataque) }, { nome: `Dano de ${nome}`, expressao: comBonus(ataque.dano, dano) }];
   }),
 ];
 

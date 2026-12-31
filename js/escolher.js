@@ -3,6 +3,7 @@ import { importar } from './importador.js';
 import { apagarHomebrew, salvarHomebrew } from './nuvem.js';
 import { ATRIBUTOS, PERICIAS, URL_WIKI, normalizarAntecedente, normalizarClasse, normalizarRaca } from './regras.js';
 import { atualizarTela, aviso, bloco, campo, h, janela, tentar } from './tela.js';
+import { temIngles, traduzir } from './traducao.js';
 
 // lista = nome da coleção no livro e em data/dndwiki.json; achou = a página colada tinha algo que sirva
 const TIPOS = {
@@ -140,12 +141,32 @@ function revisar(tipo, item, avisos, aoEscolher) {
     item.nome ? `Conferir ${item.nome}` : `Criar ${nomes.um}`,
     (fechar) => {
       let versao = 0;
+      const cancelar = new AbortController();
       const area = bloco(() => versao, () => nomes.formulario(item, refazer), { class: 'revisao' });
       function refazer() {
         versao++;
         atualizarTela();
       }
+      const botaoTraduzir = h('button', { type: 'button', class: 'principal', onclick: () => {
+        botaoTraduzir.disabled = true;
+        const { signal } = cancelar;
+        tentar(async () => {
+          try {
+            const { homebrew } = await traduzir({ homebrew: item }, (texto) => (botaoTraduzir.textContent = texto), signal);
+            Object.assign(item, homebrew);
+            aviso('Traduzido. Confira antes de salvar: a tradução é automática.');
+          } catch (erro) {
+            if (!signal.aborted) throw erro;
+          } finally {
+            botaoTraduzir.disabled = false;
+            botaoTraduzir.textContent = 'Traduzir para português';
+            refazer();
+          }
+        }, 'Não deu para traduzir.');
+      } }, 'Traduzir para português');
+      setTimeout(() => botaoTraduzir.closest('dialog')?.addEventListener('close', () => cancelar.abort()));
       return [
+        h('div', { class: 'conferir acoes', hidden: () => !botaoTraduzir.disabled && !temIngles({ homebrew: item }) }, h('span', {}, 'O texto está em inglês.'), botaoTraduzir),
         avisos.length ? h('ul', { class: 'conferir' }, avisos.map((a) => h('li', {}, a))) : null,
         area,
         h(

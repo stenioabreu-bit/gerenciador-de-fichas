@@ -229,6 +229,7 @@ a.secundario[aria-current] {
   flex: 1 1 7rem;
 }
 .linha > button,
+.linha > .arquivo,
 .linha > .marcar {
   flex: none;
 }
@@ -639,8 +640,90 @@ summary:has(.para-chat) {
 .habilidade > p {
   max-width: 44rem;
 }
-.habilidade .habilidade {
+/* ---------- GIFs das rolagens */
+.gif {
+  display: block;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  object-fit: contain;
+  border-radius: 4px;
+  background: #0c1613;
+}
+.conversa .gif {
+  grid-column: 1 / -1;
+  max-width: 20rem;
+  margin-top: 0.35rem;
+}
+.passando .gif {
+  flex: none;
+  width: 9rem;
+}
+.galeria {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.75rem;
+}
+.galeria li {
+  position: relative;
+}
+.opcao-gif {
+  display: grid;
+  gap: 0.3rem;
+  width: 100%;
+  padding: 0.35rem;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: none;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.opcao-gif:hover {
+  background: var(--realce);
+}
+.opcao-gif[aria-pressed='true'] {
+  border-color: var(--caneta);
+}
+.galeria .apagar {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--folha);
+  font-size: 1.25rem;
+}
+
+/* habilidade ou magia com o que o texto manda rolar logo abaixo */
+.rolavel {
+  border-bottom: 1.5px solid var(--linha);
+}
+.rolavel > .habilidade {
+  border-bottom: 0;
+}
+.habilidade .rolavel {
   margin-left: 1rem;
+}
+.rolagens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding-bottom: 0.7rem;
+}
+.rolagens:empty {
+  display: none;
+}
+.rolagens .rolar {
+  min-height: 2.1rem;
+  padding: 0.15rem 0.7rem;
+}
+.rolagens select {
+  width: auto;
+}
+.rolagens small {
+  color: var(--tinta-clara);
+  font-size: 0.95rem;
 }
 .magia {
   display: flex;
@@ -650,11 +733,11 @@ summary:has(.para-chat) {
 .magia > input {
   margin-top: 0.8rem;
 }
-.magia > details {
+.magia > .rolavel {
   flex: 1;
   min-width: 0;
 }
-.textos > .habilidade {
+.textos .habilidade {
   max-width: none;
 }
 

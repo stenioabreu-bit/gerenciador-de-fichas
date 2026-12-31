@@ -3,6 +3,8 @@
 // habilidade tem título, texto em "detalhe" e destaque "descricao".
 import { interpretar, sugerir, tituloTeste } from './comandos.js';
 import { rolar, sortear } from './dados.js';
+import { gifDaMensagem } from './gifs.js';
+import { imagemGif } from './janela-gif.js';
 import { observarChat, publicarNoChat } from './nuvem.js';
 import { comBonus } from './regras.js';
 import { aviso, h, tentar } from './tela.js';
@@ -42,13 +44,13 @@ const hora = (quando) => {
 
 function criarItem(r, nova) {
   const topo = h('header', {}, h('strong', {}, r.quem || 'Você'), h('time', {}, r.secreta ? 'secreta' : hora(r.quando)));
-  if (!r.titulo) return h('li', { class: 'mensagem' }, topo, h('p', {}, r.detalhe));
-  if (descricao(r)) return h('li', { class: 'descricao' }, topo, h('b', {}, r.titulo), textoLongo(r.detalhe));
+  if (!r.titulo) return h('li', { class: 'mensagem' }, topo, imagemGif(r.gif) ?? h('p', {}, r.detalhe));
+  if (descricao(r)) return h('li', { class: 'descricao' }, topo, h('b', {}, r.titulo), textoLongo(r.detalhe), imagemGif(r.gif));
   const classe = r.secreta ? 'rolagem secreta' : 'rolagem';
-  if (repetida(r)) return h('li', { class: `${classe} repetida` }, topo, h('b', {}, r.titulo), h('ol', {}, r.detalhe.split('\n').map((linha) => h('li', {}, comDescartes(linha)))));
+  if (repetida(r)) return h('li', { class: `${classe} repetida` }, topo, h('b', {}, r.titulo), h('ol', {}, r.detalhe.split('\n').map((linha) => h('li', {}, comDescartes(linha)))), imagemGif(r.gif));
   const total = h('output', { class: `total ${r.destaque}` }, r.total);
   if (nova) animar(total, r);
-  return h('li', { class: classe }, topo, total, h('div', {}, h('b', {}, r.titulo), h('small', {}, comDescartes(r.detalhe))));
+  return h('li', { class: classe }, topo, total, h('div', {}, h('b', {}, r.titulo), h('small', {}, comDescartes(r.detalhe))), imagemGif(r.gif));
 }
 
 const descricao = (r) => r.destaque === 'descricao';
@@ -93,36 +95,36 @@ function publicar(registro, secreta = false) {
 
 const DESTAQUES = { 20: 'critico', 1: 'falha' };
 /** Secreta = só quem rolou vê. quem = nome do token, quando não é o da ficha da pessoa. */
-const publicarRolagem = (titulo, { total, detalhe, natural }, secreta, quem = pessoa?.rola() ?? '') =>
-  publicar({ quem: quem.slice(0, 200), titulo: titulo.slice(0, 200), total, detalhe: detalhe.slice(0, 1000), destaque: DESTAQUES[natural] ?? '' }, secreta);
+const publicarRolagem = (titulo, { total, detalhe, natural }, { secreta, quem = pessoa?.rola() ?? '', gif } = {}) =>
+  publicar({ ...(gif && { gif }), quem: quem.slice(0, 200), titulo: titulo.slice(0, 200), total, detalhe: detalhe.slice(0, 1000), destaque: DESTAQUES[natural] ?? '' }, secreta);
 
-/** Teste de d20 clicado na ficha ou no tabletop. Devolve o total. */
-export function rolarTeste(nome, bonus, { secreta, quem } = {}) {
+/** Teste de d20 clicado na ficha ou no tabletop. opcoes = {secreta, quem, gif}. Devolve o total. */
+export function rolarTeste(nome, bonus, opcoes) {
   const r = rolar(comBonus('1d20', bonus));
-  publicarRolagem(tituloTeste(nome, bonus), r, secreta, quem);
+  publicarRolagem(tituloTeste(nome, bonus), r, opcoes);
   return r.total;
 }
 
 /** Mostra à mesa o texto de uma habilidade ou magia. */
-export const mandarDescricao = (nome, texto) =>
-  publicar({ quem: pessoa?.rola().slice(0, 200) ?? '', titulo: nome.slice(0, 200), total: 0, detalhe: texto.length > 6000 ? `${texto.slice(0, 5999)}…` : texto, destaque: 'descricao' });
+export const mandarDescricao = (nome, texto, gif) =>
+  publicar({ ...(gif && { gif }), quem: pessoa?.rola().slice(0, 200) ?? '', titulo: nome.slice(0, 200), total: 0, detalhe: texto.length > 6000 ? `${texto.slice(0, 5999)}…` : texto, destaque: 'descricao' });
 
 /** Dano e dado de vida clicados na ficha. Devolve null quando a expressão não é válida. */
-export function rolarExpressao(nome, expressao, critico = false) {
+export function rolarExpressao(nome, expressao, { critico = false, gif } = {}) {
   const r = rolar(expressao, { critico });
-  if (r) publicarRolagem(`${nome} (${expressao})${critico ? ', crítico' : ''}`, r);
+  if (r) publicarRolagem(`${nome} (${expressao})${critico ? ', crítico' : ''}`, r, { gif });
   return r;
 }
 
 /** Comando digitado no chat. Devolve a mensagem de erro, se houver. */
 function rolarComando(texto) {
-  const { erro, titulo, expressao, vezes, secreta } = interpretar(texto, pessoa.rolagens());
+  const { erro, titulo, expressao, vezes, secreta, gif } = interpretar(texto, pessoa.rolagens());
   if (erro) return erro;
   const resultados = Array.from({ length: vezes }, () => rolar(expressao));
   if (resultados.includes(null)) return `Não entendi os dados de ${titulo}.`;
   const unido = { total: resultados.reduce((soma, r) => soma + r.total, 0), detalhe: resultados.map((r) => `${r.total} ⟵ ${r.detalhe}`).join('\n') };
   if (unido.detalhe.length > 1000) return 'São dados demais para uma mensagem só.';
-  publicarRolagem(titulo, vezes > 1 ? unido : resultados[0], secreta);
+  publicarRolagem(titulo, vezes > 1 ? unido : resultados[0], { secreta, gif });
 }
 
 /** Liga o chat à mesa e devolve a função que desliga. */
@@ -150,7 +152,7 @@ export function conectar(quem, falhar) {
 }
 
 function resumir(r) {
-  if (!r.titulo) return r.detalhe;
+  if (!r.titulo) return r.gif ? '' : r.detalhe;
   if (descricao(r)) return `${r.titulo}: ${r.detalhe.slice(0, 200)}`;
   return [`${r.titulo}: `, repetida(r) ? r.detalhe.split('\n').map((linha) => linha.split(' ')[0]).join(', ') : comDescartes(r.detalhe)];
 }
@@ -163,6 +165,8 @@ function anunciar(r) {
     el.prepend(total);
     animar(total, r);
   }
+  const gif = imagemGif(r.gif);
+  if (gif) el.append(gif);
   passando.append(el);
   while (passando.children.length > 4) passando.firstChild.remove();
   setTimeout(() => el.remove(), 7000);
@@ -217,7 +221,10 @@ export function criarChat() {
       const erro = rolarComando(texto);
       if (erro) return aviso(erro, true);
       ultimoComando = texto;
-    } else publicar({ quem: pessoa.fala().slice(0, 200), titulo: '', total: 0, detalhe: texto, destaque: '' });
+    } else {
+      const gif = gifDaMensagem(texto);
+      publicar({ ...(gif && { gif }), quem: pessoa.fala().slice(0, 200), titulo: '', total: 0, detalhe: texto, destaque: '' });
+    }
     campo.value = '';
     mostrarSugestoes();
   };

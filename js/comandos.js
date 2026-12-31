@@ -39,7 +39,7 @@ function procurar(digitadas, rolagens) {
   return rolagens.map((r) => ({ ...r, nota: nota(r.nome) })).filter((r) => r.nota !== null).sort((a, b) => a.nota - b.nota);
 }
 
-/** Devolve {titulo, expressao, vezes, secreta} ou {erro}. rolagens vem de rolagensDaFicha(). */
+/** Devolve {titulo, expressao, vezes, secreta, gif} ou {erro}. rolagens vem de rolagensDaFicha(). */
 export function interpretar(texto, rolagens = []) {
   const [, comando = '', resto] = COMANDO.exec(texto);
   const secreta = /^(dh|secreta)$/i.test(comando);
@@ -80,9 +80,9 @@ export function interpretar(texto, rolagens = []) {
   const sufixo = comentario && `: ${comentario}`;
   if (escolhida.expressao !== undefined) {
     const expressao = escolhida.expressao + extra;
-    return { titulo: `${prefixo}${escolhida.nome} (${expressao})${sufixo}`, expressao, vezes, secreta };
+    return { titulo: `${prefixo}${escolhida.nome} (${expressao})${sufixo}`, expressao, vezes, secreta, gif: escolhida.gif };
   }
-  return { titulo: prefixo + tituloTeste(escolhida.nome, escolhida.bonus, modo, extra) + sufixo, expressao: comBonus(`1d20${modo}`, escolhida.bonus) + extra, vezes, secreta };
+  return { titulo: prefixo + tituloTeste(escolhida.nome, escolhida.bonus, modo, extra) + sufixo, expressao: comBonus(`1d20${modo}`, escolhida.bonus) + extra, vezes, secreta, gif: escolhida.gif };
 }
 
 /** O que mostrar enquanto a pessoa digita: [[comando, explicação]]. */

@@ -59,7 +59,8 @@ service cloud.firestore {
       allow create: if membro() && rolagemValida(request.resource.data);
     }
     function rolagemValida(r) {
-      return r.keys().hasOnly(['dono', 'quem', 'titulo', 'total', 'detalhe', 'destaque', 'quando'])
+      return r.keys().hasOnly(['dono', 'quem', 'titulo', 'total', 'detalhe', 'destaque', 'quando', 'gif'])
+        && r.get('gif', '') is string && r.get('gif', '').size() <= 500
         && r.dono == request.auth.uid && r.quando == request.time && r.total is number
         && r.quem is string && r.quem.size() <= 200 && r.titulo is string && r.titulo.size() <= 200
         && r.detalhe is string && r.detalhe.size() <= 6000 && r.destaque in ['', 'critico', 'falha', 'descricao'];
@@ -117,6 +118,25 @@ service cloud.firestore {
       return t.keys().hasOnly(['nome', 'tamanho', 'dono', 'tipo', 'imagem', 'ficha']) && t.dono == request.auth.uid
         && t.nome is string && t.nome.size() <= 100 && tamanhoValido(t.tamanho)
         && t.tipo is string && t.imagem is bytes && t.get('ficha', '') is string;
+    }
+
+    // GIFs que os jogadores enviam para as rolagens: cada um lista e apaga os seus, e a mesa vê pelo id.
+    match /gifs/{id} {
+      allow get: if membro();
+      allow list: if membro() && resource.data.dono == request.auth.uid;
+      allow create: if membro() && gifValido(request.resource.data);
+      allow delete: if membro() && (resource.data.dono == request.auth.uid || mestre());
+
+      match /partes/{n} {
+        allow get: if membro();
+        allow create: if membro() && request.resource.data.keys().hasOnly(['dono', 'bytes'])
+          && request.resource.data.dono == request.auth.uid && request.resource.data.bytes is bytes;
+        allow delete: if membro() && (resource.data.dono == request.auth.uid || mestre());
+      }
+    }
+    function gifValido(g) {
+      return g.keys().hasOnly(['nome', 'dono', 'tipo', 'partes']) && g.dono == request.auth.uid
+        && g.nome is string && g.nome.size() <= 100 && g.tipo is string && g.partes is int && g.partes >= 1 && g.partes <= 5;
     }
 
     // Conteúdo do Livro do Jogador: só a mesa lê, só o mestre envia.

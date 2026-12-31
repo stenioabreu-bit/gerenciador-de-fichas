@@ -1,0 +1,10 @@
+Tradutor de inglês para português que roda no navegador, usado por js/tradutor.js.
+Arquivos copiados sem alteração, sob a Mozilla Public License 2.0 (https://www.mozilla.org/MPL/2.0/).
+
+Motor: translator-worker.js, bergamot-translator-worker.js e .wasm
+  Pacote npm @browsermt/bergamot-translator 0.4.9
+  Código-fonte: https://github.com/browsermt/bergamot-translator
+
+Modelo en-pt 2.1: model.enpt.intgemm.alphas.bin, lex.50.50.enpt.s2t.bin e vocab.enpt.spm
+  O mesmo do tradutor do Firefox: https://github.com/mozilla/firefox-translations-models
+  sha256 do modelo: 07892fd2544ee79dcb643615d8f2debb9793fae16842e87c328e27a3dd26a770

@@ -1,9 +1,13 @@
 // Tela da ficha. Recebe ctx = {ficha, calc, livro, homebrew, mudar(caminho, valor), aplicar(mudancas), ...}.
 import { mandarDescricao, rolarExpressao, rolarTeste } from './chat.js';
+import { lerItem } from './dano.js';
 import { escolher } from './escolher.js';
+import { gifDaRolagem, gifDoTipo, gifEscolhido } from './gifs.js';
 import { gerarPdf } from './impressao.js';
-import { ATRIBUTOS, PERICIAS, alterarPv, calcularAtaque, comBonus, comSinal, descansoLongo, emMetros } from './regras.js';
-import { aviso, bloco, campo, h, janela } from './tela.js';
+import { abrirGifs } from './janela-gif.js';
+import { ATRIBUTOS, PERICIAS, alterarPv, calcularAtaque, comBonus, comSinal, descansoLongo, emMetros, gifDoAtaque } from './regras.js';
+import { atualizarTela, aviso, bloco, campo, h, janela, tentar } from './tela.js';
+import { emIngles, temIngles, traduzir } from './traducao.js';
 
 export const paragrafos = (texto) => (texto ?? '').split('\n').filter(Boolean).map((t) => h('p', {}, t));
 export const circulo = (n) => (n ? `${n}º círculo` : 'Truques');
@@ -34,7 +38,7 @@ function cabecalho({ ctx, entrada }) {
   const trocar = (tipo, sub) => () => escolher(tipo, ctx, (nova) => ctx.aplicar({ [tipo]: nova, [sub]: '' }));
   const subopcoes = (rotulo, chave, lista) =>
     bloco(
-      () => lista()?.map((s) => s.id) ?? [],
+      () => lista()?.map((s) => [s.id, s.nome]) ?? [],
       () => (lista()?.length ? entrada(chave, rotulo, { tipo: 'select', opcoes: [['', 'Escolher'], ...lista().map((s) => [s.id, s.nome])] }) : null),
       { class: 'opcional' },
     );
@@ -170,13 +174,13 @@ function ataques({ ctx, entrada }) {
           const nome = () => atual().nome || 'Ataque';
           const valores = () => calcularAtaque(atual(), ctx.calc);
           const dano = (critico) => () => {
-            if (!rolarExpressao(`Dano de ${nome()}`, comBonus(atual().dano, valores().dano), critico)) aviso(`Não entendi o dano "${atual().dano}". Use algo como 1d8.`, true);
+            if (!rolarExpressao(`Dano de ${nome()}`, comBonus(atual().dano, valores().dano), { critico })) aviso(`Não entendi o dano "${atual().dano}". Use algo como 1d8.`, true);
           };
           return h(
             'div',
             { class: 'ataque' },
-            h('div', { class: 'ataque-rolar' }, h('strong', {}, nome), h('button', { type: 'button', class: 'rolar', onclick: () => rolarTeste(`Ataque com ${nome()}`, valores().acerto) }, () => `Atacar ${comSinal(valores().acerto)}`), h('button', { type: 'button', class: 'rolar', onclick: dano(false) }, () => `Dano ${atual().dano}${valores().dano ? comSinal(valores().dano) : ''}`), h('button', { type: 'button', class: 'rolar', onclick: dano(true) }, 'Crítico')),
-            h('details', {}, h('summary', {}, () => `Editar${atual().tipo ? ` (${atual().tipo})` : ''}`), h('div', { class: 'linha' }, entrada(`ataques.${i}.nome`, 'Nome'), entrada(`ataques.${i}.atributo`, 'Atributo', { tipo: 'select', opcoes: Object.entries(ATRIBUTOS) }), entrada(`ataques.${i}.dano`, 'Dano'), entrada(`ataques.${i}.tipo`, 'Tipo'), entrada(`ataques.${i}.bonus`, 'Bônus', { tipo: 'number' }), entrada(`ataques.${i}.proficiente`, 'Proficiente', { tipo: 'checkbox' }), entrada(`ataques.${i}.danoSemAtributo`, 'Dano sem atributo (magia)', { tipo: 'checkbox' })), h('button', { type: 'button', class: 'secundario', onclick: () => ctx.mudar('ataques', ctx.ficha.ataques.filter((_, j) => j !== i)) }, 'Remover')),
+            h('div', { class: 'ataque-rolar' }, h('strong', {}, nome), h('button', { type: 'button', class: 'rolar', onclick: () => rolarTeste(`Ataque com ${nome()}`, valores().acerto, { gif: gifDoAtaque(atual()) }) }, () => `Atacar ${comSinal(valores().acerto)}`), h('button', { type: 'button', class: 'rolar', onclick: dano(false) }, () => `Dano ${atual().dano}${valores().dano ? comSinal(valores().dano) : ''}`), h('button', { type: 'button', class: 'rolar', onclick: dano(true) }, 'Crítico')),
+            h('details', {}, h('summary', {}, () => `Editar${atual().tipo ? ` (${atual().tipo})` : ''}`), h('div', { class: 'linha' }, entrada(`ataques.${i}.nome`, 'Nome'), entrada(`ataques.${i}.atributo`, 'Atributo', { tipo: 'select', opcoes: Object.entries(ATRIBUTOS) }), entrada(`ataques.${i}.dano`, 'Dano'), entrada(`ataques.${i}.tipo`, 'Tipo'), entrada(`ataques.${i}.bonus`, 'Bônus', { tipo: 'number' }), entrada(`ataques.${i}.proficiente`, 'Proficiente', { tipo: 'checkbox' }), entrada(`ataques.${i}.danoSemAtributo`, 'Dano sem atributo (magia)', { tipo: 'checkbox' })), h('div', { class: 'acoes' }, botaoGif(() => ({ nome: nome(), atual: atual().gif, automatico: gifDoTipo(atual().tipo, 'cortante'), escolher: (g) => ctx.mudar(`ataques.${i}.gif`, g) })), h('button', { type: 'button', class: 'secundario', onclick: () => ctx.mudar('ataques', ctx.ficha.ataques.filter((_, j) => j !== i)) }, 'Remover'))),
           );
         }),
     ),
@@ -192,7 +196,20 @@ function recursos({ ctx }) {
 }
 
 // ---------- Habilidades
-/** Botão na linha da habilidade ou magia. ler() devolve [nome, texto] na hora do clique. */
+/** Botão que abre a escolha do GIF. ler() devolve o que abrirGifs() pede, na hora do clique. */
+const botaoGif = (ler) => h('button', { type: 'button', class: 'secundario', onclick: () => abrirGifs(ler()) }, 'Escolher GIF');
+/** GIF de uma habilidade, guardado pelo nome dela. */
+const gifDaHabilidade = (ctx, nome) => ({
+  atual: ctx.ficha.gifs[nome] ?? '',
+  escolher: (g) => {
+    const { [nome]: _, ...outros } = ctx.ficha.gifs;
+    ctx.aplicar({ gifs: g ? { ...outros, [nome]: g } : outros });
+  },
+});
+/** GIF automático de um texto: o da primeira rolagem dele. */
+const automaticoDe = (ctx, texto) => gifDaRolagem(lerItem({ nome: '', texto }, ctx).rolagens[0]);
+
+/** Botão na linha da habilidade ou magia. ler() devolve [nome, texto, gif escolhido] na hora do clique. */
 const paraChat = (ler) =>
   h('button', {
     type: 'button',
@@ -201,26 +218,91 @@ const paraChat = (ler) =>
     'aria-label': () => `Mandar a descrição de ${ler()[0]} no chat`,
     onclick: (e) => {
       e.preventDefault(); // o clique não abre nem fecha a linha
-      const [nome, texto] = ler();
-      if (texto.trim()) mandarDescricao(nome, texto);
+      const [nome, texto, gif] = ler();
+      if (texto.trim()) mandarDescricao(nome, texto, gifEscolhido(gif));
       else aviso(`Escreva o texto de ${nome} para mandar no chat.`);
     },
   }, 'Descrição');
 const textoMagia = (m) => [detalhesMagia(m).join('. '), m.texto].filter(Boolean).join('\n');
 
-const expandir = (item, titulo = item.nome) =>
+const ROLAGENS = { dano: ['Dano', 'Dano de '], cura: ['Cura', 'Cura de '], temporarios: ['PV temporários', 'PV temporários de '], rolar: ['Rolar', ''] };
+/** Botões do que o texto manda rolar, sempre à vista. ler() devolve {nome, texto, gif, circulo}; circulo só existe em magia. */
+function rolagensDoTexto(ctx, ler) {
+  let escolhido = null; // círculo do espaço gasto
+  const situacao = () => {
+    const { nome } = ler();
+    const { rolagens, ataque, teste, circulo, minimo, circulos } = lerItem(ler(), ctx, escolhido);
+    return { nome, rolagens, ataque: ataque && comSinal(ctx.calc.ataqueMagia), circulo, minimo, circulos, teste: teste && [teste.atributo, teste.cd && `CD ${teste.cd}`].filter(Boolean).join(' ') };
+  };
+  return bloco(
+    situacao,
+    () => {
+      const { nome, rolagens, ataque, circulo, minimo, circulos, teste } = situacao();
+      if (!rolagens.length && !ataque) return null;
+      const acima = minimo && circulo > minimo ? ` no ${circulo}º círculo` : '';
+      const detalhes = (r) => [...r.de, teste].filter(Boolean).join(', ');
+      const gif = (r) => gifEscolhido(ler().gif, gifDaRolagem(r));
+      // com ataque, o GIF já veio com ele
+      const rolar = (r, critico) => () => rolarExpressao(`${ROLAGENS[r.tipo][1]}${nome}${acima}${detalhes(r) && `: ${detalhes(r)}`}`, r.expressao, { critico, gif: ataque ? '' : gif(r) });
+      const dano = rolagens.find((r) => r.tipo === 'dano');
+      return [
+        ataque && h('button', { type: 'button', class: 'rolar', onclick: () => rolarTeste(`Ataque com ${nome}`, ctx.calc.ataqueMagia, { gif: gif(rolagens[0]) }) }, `Atacar ${ataque}`),
+        rolagens.map((r) => h('button', { type: 'button', class: 'rolar', title: detalhes(r), onclick: rolar(r) }, `${ROLAGENS[r.tipo][0]} ${r.expressao}`)),
+        ataque && dano && h('button', { type: 'button', class: 'rolar', onclick: rolar(dano, true) }, 'Crítico'),
+        circulos.length > 1 && campo({ tipo: 'select', 'aria-label': `Círculo do espaço gasto em ${nome}`, opcoes: circulos.map((c) => [c, `${c}º círculo`]), ler: () => circulo, gravar: (c) => { escolhido = Number(c); atualizarTela(); } }),
+        h('small', {}, [...(rolagens.length === 1 ? rolagens[0].de : []), teste].filter(Boolean).join(', ')),
+      ];
+    },
+    { class: 'rolagens' },
+  );
+}
+
+/** Habilidade que abre e fecha. Sem ctx, o texto é só para ler. */
+const expandir = (item, { titulo = item.nome, ctx } = {}) =>
   h(
-    'details',
-    { class: 'habilidade' },
-    h('summary', {}, titulo, item.nivel ? h('small', {}, `nível ${item.nivel}`) : null, item.texto && paraChat(() => [titulo, item.texto])),
-    paragrafos(item.texto),
-    item.opcoes?.map((o) => expandir(o)),
+    'div',
+    { class: 'rolavel' },
+    h(
+      'details',
+      { class: 'habilidade' },
+      h('summary', {}, titulo, item.nivel ? h('small', {}, `nível ${item.nivel}`) : null, item.texto && paraChat(() => [titulo, item.texto, ctx?.ficha.gifs[item.nome]])),
+      paragrafos(item.texto),
+      ctx && item.texto && botaoGif(() => ({ nome: item.nome, automatico: automaticoDe(ctx, item.texto), ...gifDaHabilidade(ctx, item.nome) })),
+      item.opcoes?.map((o) => expandir(o, { ctx })),
+    ),
+    ctx && item.texto && rolagensDoTexto(ctx, () => ({ ...item, gif: ctx.ficha.gifs[item.nome] })),
   );
 
+/** Aviso com o botão de traduzir, quando a ficha tem homebrew, magias próprias ou talentos em inglês. */
+function avisoIngles(ctx) {
+  const emParte = (lista) => lista.map((x) => (emIngles(x.texto) ? x : null)); // só o que está em inglês, na mesma posição
+  const partes = () => ({ classe: ctx.ficha.classe, raca: ctx.ficha.raca, antecedente: ctx.ficha.antecedente, magias: emParte(ctx.ficha.magias), talentos: emParte(ctx.ficha.talentos) });
+  const abrir = () => {
+    const cancelar = new AbortController();
+    const andamento = h('p', { role: 'status' });
+    const pronto = traduzir(partes(), (texto) => (andamento.textContent = texto), cancelar.signal);
+    const fechar = janela('Traduzir para português', () => [andamento, h('p', { class: 'dica' }, 'Só as descrições mudam; os nomes ficam no original. O resultado é salvo na ficha e aparece em todos os aparelhos. Fechar esta janela cancela.')]);
+    andamento.closest('dialog').addEventListener('close', () => cancelar.abort());
+    tentar(async () => {
+      try {
+        const { magias, talentos, ...resto } = await pronto;
+        const juntar = (atuais, novas) => atuais.map((x, i) => novas[i] ?? x);
+        ctx.aplicar({ ...resto, magias: juntar(ctx.ficha.magias, magias), talentos: juntar(ctx.ficha.talentos, talentos) });
+        aviso('Ficha traduzida. Confira os textos: a tradução é automática.');
+      } catch (erro) {
+        if (!cancelar.signal.aborted) throw erro;
+      } finally {
+        fechar();
+      }
+    }, 'Não deu para traduzir.');
+  };
+  return bloco(() => temIngles(partes()), () => (temIngles(partes()) ? h('div', { class: 'conferir acoes' }, h('span', {}, 'Esta ficha tem textos em inglês.'), h('button', { type: 'button', class: 'secundario', onclick: abrir }, 'Traduzir para português')) : null), { class: 'opcional' });
+}
+
 function abaHabilidades({ ctx, entrada }) {
-  const grupo = (titulo, itens, extra) => (itens.length || extra ? h('section', {}, h('h3', {}, titulo), extra, itens.map((i) => expandir(i))) : null);
+  const grupo = (titulo, itens, extra) => (itens.length || extra ? h('section', {}, h('h3', {}, titulo), extra, itens.map((i) => expandir(i, { ctx }))) : null);
   const origem = (item) => (item?.url ? h('p', { class: 'dica' }, 'Fonte: ', h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, 'D&D Wiki'), ', licença GFDL 1.3.') : null);
-  return bloco(
+  return [avisoIngles(ctx), bloco(
     () => [ctx.ficha.classe, ctx.ficha.raca, ctx.ficha.subclasse, ctx.ficha.subraca, ctx.ficha.nivel, ctx.ficha.antecedente, ctx.ficha.talentos.length],
     () => {
       const { classe, subclasse, raca, subraca, antecedente, daClasse, daSubclasse, tracos, doAntecedente } = ctx.calc;
@@ -235,7 +317,7 @@ function abaHabilidades({ ctx, entrada }) {
       ];
     },
     { class: 'habilidades' },
-  );
+  )];
 }
 
 function talentos({ ctx, entrada }) {
@@ -246,13 +328,14 @@ function talentos({ ctx, entrada }) {
     h('h3', {}, 'Talentos e outras habilidades'),
     ctx.ficha.talentos.map((t, i) => {
       const doLivro = ctx.livro.talentos.find((x) => x.nome === t.nome);
+      const proprio = () => ctx.ficha.talentos[i] ?? t;
       const remover = h('button', { type: 'button', class: 'secundario', onclick: () => ctx.mudar('talentos', ctx.ficha.talentos.filter((_, j) => j !== i)) }, 'Remover');
       if (doLivro) {
-        const el = expandir(doLivro);
-        el.append(remover);
+        const el = expandir(doLivro, { ctx });
+        el.querySelector('details').append(remover);
         return el;
       }
-      return h('details', { class: 'habilidade', open: !t.nome }, h('summary', {}, () => ctx.ficha.talentos[i]?.nome || 'Sem nome', paraChat(() => [ctx.ficha.talentos[i]?.nome || 'Sem nome', ctx.ficha.talentos[i]?.texto ?? ''])), entrada(`talentos.${i}.nome`, 'Nome'), entrada(`talentos.${i}.texto`, 'Texto', { tipo: 'textarea' }), remover);
+      return h('div', { class: 'rolavel' }, h('details', { class: 'habilidade', open: !t.nome }, h('summary', {}, () => ctx.ficha.talentos[i]?.nome || 'Sem nome', paraChat(() => [proprio().nome || 'Sem nome', proprio().texto, ctx.ficha.gifs[proprio().nome]])), entrada(`talentos.${i}.nome`, 'Nome'), entrada(`talentos.${i}.texto`, 'Texto', { tipo: 'textarea' }), h('div', { class: 'acoes' }, botaoGif(() => ({ nome: proprio().nome || 'Sem nome', automatico: automaticoDe(ctx, proprio().texto), ...gifDaHabilidade(ctx, proprio().nome) })), remover)), rolagensDoTexto(ctx, () => ({ ...proprio(), gif: ctx.ficha.gifs[proprio().nome] })));
     }),
     seletor,
   );
@@ -266,7 +349,9 @@ export const magiasDaFicha = ({ ficha, livro }) =>
     .sort((a, b) => a.nivel - b.nivel || a.nome.localeCompare(b.nome));
 
 function abaMagias({ ctx, entrada }) {
+  const naFicha = (m) => ctx.ficha.magias[m.i] ?? m;
   return [
+    avisoIngles(ctx),
     h(
       'section',
       { class: 'numeros' },
@@ -299,13 +384,13 @@ function abaMagias({ ctx, entrada }) {
                   'div',
                   { class: 'magia' },
                   n > 0 && entrada(`magias.${m.i}.preparada`, '', { tipo: 'checkbox', 'aria-label': `${m.nome} preparada`, title: 'Preparada' }),
-                  h(
+                  h('div', { class: 'rolavel' }, h(
                     'details',
                     { class: 'habilidade' },
-                    h('summary', {}, () => (m.id ? m.nome : ctx.ficha.magias[m.i]?.nome || 'Sem nome'), m.escola && h('small', {}, [m.tempo.split(',')[0], m.alcance, m.duracao.startsWith('Concentração') && 'concentração', m.ritual && 'ritual'].filter(Boolean).join(', ')), paraChat(() => (m.escola ? [m.nome, textoMagia(m)] : [ctx.ficha.magias[m.i]?.nome || 'Sem nome', ctx.ficha.magias[m.i]?.texto ?? '']))),
+                    h('summary', {}, () => (m.id ? m.nome : ctx.ficha.magias[m.i]?.nome || 'Sem nome'), m.escola && h('small', {}, [m.tempo.split(',')[0], m.alcance, m.duracao.startsWith('Concentração') && 'concentração', m.ritual && 'ritual'].filter(Boolean).join(', ')), paraChat(() => (m.escola ? [m.nome, textoMagia(m), naFicha(m).gif] : [naFicha(m).nome || 'Sem nome', naFicha(m).texto, naFicha(m).gif]))),
                     m.escola ? [h('p', { class: 'dica' }, detalhesMagia(m).join('. ')), paragrafos(m.texto)] : [entrada(`magias.${m.i}.nome`, 'Nome'), entrada(`magias.${m.i}.nivel`, 'Círculo (0 = truque)', { tipo: 'number', min: 0, max: 9 }), entrada(`magias.${m.i}.texto`, 'Texto', { tipo: 'textarea' })],
-                    h('button', { type: 'button', class: 'secundario', onclick: () => ctx.mudar('magias', ctx.ficha.magias.filter((_, j) => j !== m.i)) }, 'Remover da ficha'),
-                  ),
+                    h('div', { class: 'acoes' }, botaoGif(() => ({ nome: naFicha(m).nome || 'Sem nome', atual: naFicha(m).gif, automatico: automaticoDe(ctx, m.escola ? m.texto : naFicha(m).texto), escolher: (g) => ctx.mudar(`magias.${m.i}.gif`, g) })), h('button', { type: 'button', class: 'secundario', onclick: () => ctx.mudar('magias', ctx.ficha.magias.filter((_, j) => j !== m.i)) }, 'Remover da ficha')),
+                  ), rolagensDoTexto(ctx, () => ({ ...(m.escola ? m : naFicha(m)), gif: naFicha(m).gif, circulo: m.nivel }))),
                 ),
               ),
           ),
@@ -314,6 +399,21 @@ function abaMagias({ ctx, entrada }) {
       { class: 'habilidades' },
     ),
   ];
+}
+
+/** Ataques, danos e curas de magias e habilidades, para rolar pelo nome no chat. Mesmo formato de rolagensDaFicha(). */
+export function rolagensDosTextos(ctx) {
+  const { ficha, calc, livro } = ctx;
+  const talentos = ficha.talentos.map((t) => livro.talentos.find((x) => x.nome === t.nome) ?? t);
+  const habilidades = [...calc.daClasse, ...calc.daSubclasse, ...calc.tracos, ...calc.doAntecedente, ...talentos].flatMap((x) => [x, ...(x.opcoes ?? [])]).map((x) => ({ ...x, gif: ficha.gifs[x.nome] }));
+  return [...magiasDaFicha(ctx).map((m) => ({ ...m, circulo: m.nivel })), ...habilidades].filter((x) => x.nome && x.texto).flatMap((item) => {
+    const { rolagens, ataque } = lerItem(item, ctx);
+    const gif = (r) => gifEscolhido(item.gif, gifDaRolagem(r));
+    return [
+      ...(ataque ? [{ nome: `Ataque com ${item.nome}`, bonus: calc.ataqueMagia, gif: gif(rolagens[0]) }] : []),
+      ...rolagens.map((r, i) => ({ nome: `${ROLAGENS[r.tipo][1]}${item.nome}${i ? ` (${i + 1})` : ''}`, expressao: r.expressao, gif: ataque ? '' : gif(r) })),
+    ];
+  });
 }
 
 function buscarMagia(ctx) {
@@ -373,7 +473,7 @@ function abaItens({ ctx, longo }) {
 }
 
 const abaHistoria = ({ ctx, entrada, longo }) =>
-  h('div', { class: 'textos' }, h('div', { class: 'linha' }, entrada('jogador', 'Jogador'), entrada('tendencia', 'Tendência'), entrada('xp', 'Experiência', { tipo: 'number', min: 0 })), longo('personalidade', 'Personalidade, ideais, vínculos e defeitos', 6), bloco(() => ctx.ficha.antecedente, () => ctx.calc.antecedente?.sugestoes?.map((s) => expandir(s, `${ctx.calc.antecedente.nome}: ${s.nome}`))), longo('aparencia', 'Aparência', 4), longo('historia', 'História', 10), longo('notas', 'Anotações', 8));
+  h('div', { class: 'textos' }, h('div', { class: 'linha' }, entrada('jogador', 'Jogador'), entrada('tendencia', 'Tendência'), entrada('xp', 'Experiência', { tipo: 'number', min: 0 })), longo('personalidade', 'Personalidade, ideais, vínculos e defeitos', 6), bloco(() => ctx.ficha.antecedente, () => ctx.calc.antecedente?.sugestoes?.map((s) => expandir(s, { titulo: `${ctx.calc.antecedente.nome}: ${s.nome}` }))), longo('aparencia', 'Aparência', 4), longo('historia', 'História', 10), longo('notas', 'Anotações', 8));
 
 export const resumo = (calc, ficha) => [calc.raca?.nome, calc.classe?.nome].filter(Boolean).join(' ').concat(`${calc.raca || calc.classe ? ', nível' : 'Nível'} ${ficha.nivel}`);
 export { emMetros };

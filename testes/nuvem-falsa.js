@@ -46,9 +46,10 @@ const atual = colecao([], 'atual');
 const cenas = colecao([], 'cenas');
 const pecas = colecao([], 'pecas');
 const tokens = colecao([], 'tokens');
+const gifs = colecao([], 'gifs');
 let livro = null;
 
-window.nuvemFalsa = { fichas, vidas, homebrew, membros, rolagens, atual, cenas, pecas, tokens }; // o teste usa isto para simular outra pessoa mudando algo
+window.nuvemFalsa = { fichas, vidas, homebrew, membros, rolagens, atual, cenas, pecas, tokens, gifs }; // o teste usa isto para simular outra pessoa mudando algo
 
 export function observarSessao(avisar) {
   const verificar = () => Promise.resolve(avisar({ estado: ESTADOS[papel] ?? papel, usuario: papel === 'fora' ? undefined : usuario, mestre }));
@@ -121,6 +122,15 @@ export const lerImagemToken = async (id) => {
 export const criarToken = (token, imagem) => tokens.mudar((l) => [...l, { ...token, id: crypto.randomUUID(), dono: usuario.uid, imagem }]);
 export const mudarToken = (id, mudancas) => tokens.mudar((l) => l.map((t) => (t.id === id ? { ...t, ...mudancas } : t)));
 export const apagarToken = (id) => tokens.mudar((l) => l.filter((t) => t.id !== id));
+
+export const lerGifs = async () => gifs.ver().filter((g) => g.dono === usuario.uid);
+export const criarGif = async (nome, imagem) => {
+  const id = crypto.randomUUID();
+  await gifs.mudar((l) => [...l, { id, nome, dono: usuario.uid, imagem }]);
+  return id;
+};
+export const lerImagemGif = async (id) => gifs.ver().find((g) => g.id === id)?.imagem ?? null;
+export const apagarGif = ({ id }) => gifs.mudar((l) => l.filter((g) => g.id !== id));
 
 export async function lerLivro() {
   if (!livro && !parametros.has('vazio')) livro = await fetch('/privado/livro.json').then((r) => (r.ok ? r.json() : null));

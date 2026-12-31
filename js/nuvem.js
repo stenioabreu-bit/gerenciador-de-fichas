@@ -137,7 +137,28 @@ export const publicarNoChat = (registro) => {
 // Elas nunca mudam depois de criadas, então o que já está no navegador não é baixado de novo.
 const lerFixo = (referencia) => getDocFromCache(referencia).catch(() => getDoc(referencia));
 const paraBytes = async (imagem) => new Uint8Array(await imagem.arrayBuffer());
-const parteDaCena = (id, n) => doc(db, 'cenas', id, 'partes', String(n));
+const parteDe = (colecao, id, n) => doc(db, colecao, id, 'partes', String(n));
+/** Grava as partes e só depois o documento, para ninguém ver uma imagem pela metade. Devolve o id. */
+async function guardarImagem(colecao, dados, imagem) {
+  const nova = doc(collection(db, colecao));
+  const bytes = await paraBytes(imagem);
+  const partes = Math.ceil(bytes.length / TAMANHO_PARTE);
+  const numeros = [...Array(partes).keys()];
+  try {
+    await Promise.all(numeros.map((n) => setDoc(parteDe(colecao, nova.id, n), { dono: usuario.uid, bytes: Bytes.fromUint8Array(bytes.slice(n * TAMANHO_PARTE, (n + 1) * TAMANHO_PARTE)) })));
+    await setDoc(nova, { ...dados, tipo: imagem.type, partes });
+  } catch (erro) {
+    numeros.forEach((n) => deleteDoc(parteDe(colecao, nova.id, n)).catch(() => {}));
+    throw erro;
+  }
+  return nova.id;
+}
+async function lerImagem(colecao, { id, partes, tipo }) {
+  const docs = await Promise.all([...Array(partes).keys()].map((n) => lerFixo(parteDe(colecao, id, n))));
+  if (!docs.every((d) => d.exists())) throw new Error('A imagem está incompleta. Envie de novo.');
+  return new Blob(docs.map((d) => d.data().bytes.toUint8Array()), { type: tipo });
+}
+const apagarPartes = (colecao, { id, partes }) => Promise.all([...Array(partes).keys()].map((n) => deleteDoc(parteDe(colecao, id, n))));
 const lerCena = (d) => ({ ...d.data(), id: d.id });
 const lerToken = (d) => {
   const { imagem, tipo, ...token } = d.data();
@@ -152,31 +173,14 @@ export const mudarHora = (hora) => setDoc(doc(db, 'mesa', 'atual'), { hora }, { 
 /** Todos os mapas (só o mestre pode listar). */
 export const observarCenas = (avisar, falhar) => onSnapshot(collection(db, 'cenas'), (s) => avisar(s.docs.map(lerCena)), falhar);
 export const observarCena = (id, avisar, falhar) => onSnapshot(doc(db, 'cenas', id), (d) => avisar(d.exists() ? lerCena(d) : null), falhar);
-export async function criarCena(cena, imagem) {
-  const nova = doc(collection(db, 'cenas'));
-  const bytes = await paraBytes(imagem);
-  const partes = Math.ceil(bytes.length / TAMANHO_PARTE);
-  const numeros = [...Array(partes).keys()];
-  try {
-    await Promise.all(numeros.map((n) => setDoc(parteDaCena(nova.id, n), { bytes: Bytes.fromUint8Array(bytes.slice(n * TAMANHO_PARTE, (n + 1) * TAMANHO_PARTE)) })));
-    await setDoc(nova, { ...cena, tipo: imagem.type, partes });
-  } catch (erro) {
-    numeros.forEach((n) => deleteDoc(parteDaCena(nova.id, n)).catch(() => {}));
-    throw erro;
-  }
-  return nova.id;
-}
+export const criarCena = (cena, imagem) => guardarImagem('cenas', cena, imagem);
 export const mudarCena = (id, mudancas) => updateDoc(doc(db, 'cenas', id), mudancas);
-export async function apagarCena({ id, partes }) {
-  const { docs } = await getDocs(collection(db, 'cenas', id, 'pecas'));
-  await Promise.all([...docs.map((d) => deleteDoc(d.ref)), ...[...Array(partes).keys()].map((n) => deleteDoc(parteDaCena(id, n)))]);
-  await deleteDoc(doc(db, 'cenas', id));
+export async function apagarCena(cena) {
+  const { docs } = await getDocs(collection(db, 'cenas', cena.id, 'pecas'));
+  await Promise.all([...docs.map((d) => deleteDoc(d.ref)), apagarPartes('cenas', cena)]);
+  await deleteDoc(doc(db, 'cenas', cena.id));
 }
-export async function lerImagemCena({ id, partes, tipo }) {
-  const docs = await Promise.all([...Array(partes).keys()].map((n) => lerFixo(parteDaCena(id, n))));
-  if (!docs.every((d) => d.exists())) throw new Error('A imagem está incompleta. Envie o mapa de novo.');
-  return new Blob(docs.map((d) => d.data().bytes.toUint8Array()), { type: tipo });
-}
+export const lerImagemCena = (cena) => lerImagem('cenas', cena);
 
 /** Peças do mapa. Só o mestre recebe as ocultas. */
 export const observarPecas = (cena, avisar, falhar) => {
@@ -201,3 +205,17 @@ export const criarToken = async (token, imagem) =>
   addDoc(collection(db, 'tokens'), { ...token, dono: usuario.uid, tipo: imagem.type, imagem: Bytes.fromUint8Array(await paraBytes(imagem)) });
 export const mudarToken = (id, mudancas) => updateDoc(doc(db, 'tokens', id), mudancas);
 export const apagarToken = (id) => deleteDoc(doc(db, 'tokens', id));
+
+// ---------- GIFs enviados pelos jogadores
+/** Os da pessoa: [{id, nome, partes, tipo}]. */
+export const lerGifs = async () => (await getDocs(query(collection(db, 'gifs'), where('dono', '==', usuario.uid)))).docs.map((d) => ({ ...d.data(), id: d.id })).sort((a, b) => a.nome.localeCompare(b.nome));
+export const criarGif = (nome, arquivo) => guardarImagem('gifs', { nome, dono: usuario.uid }, arquivo);
+/** Imagem de um GIF de qualquer pessoa da mesa, ou null se foi apagado. */
+export const lerImagemGif = async (id) => {
+  const d = await lerFixo(doc(db, 'gifs', id));
+  return d.exists() ? lerImagem('gifs', { ...d.data(), id }) : null;
+};
+export async function apagarGif(gif) {
+  await deleteDoc(doc(db, 'gifs', gif.id)); // antes das partes, para ninguém começar a ler um pela metade
+  await apagarPartes('gifs', gif);
+}
