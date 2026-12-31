@@ -1111,6 +1111,79 @@ summary:has(.para-chat) {
 .peca.escolhida .figura {
   box-shadow: 0 0 0 calc(3px / var(--zoom)) #fff, 0 0 0 calc(6px / var(--zoom)) var(--caneta);
 }
+/* efeitos no canto de cima, à esquerda, do mesmo tamanho em qualquer zoom */
+.efeitos {
+  position: absolute;
+  top: calc(-6px / var(--zoom));
+  left: calc(-6px / var(--zoom));
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: calc(1px / var(--zoom));
+  pointer-events: none;
+}
+.efeitos i {
+  display: grid;
+  place-items: center;
+  width: calc(22px / var(--zoom));
+  height: calc(22px / var(--zoom));
+  border-radius: 50%;
+  background: rgb(11 21 18 / 0.92);
+  color: #fff;
+  font: 700 calc(12px / var(--zoom)) / 1 var(--texto);
+}
+.icone-efeito {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: middle;
+}
+.efeitos .icone-efeito {
+  width: 72%;
+  height: 72%;
+}
+.escolher-efeitos .icone-efeito {
+  margin-right: 0.5rem;
+}
+.efeitos-na-lista .icone-efeito {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-left: 0.25rem;
+}
+.longe .efeitos i {
+  width: calc(14px / var(--zoom));
+  height: calc(14px / var(--zoom));
+  font-size: calc(9px / var(--zoom));
+}
+.peca.morto .figura {
+  filter: grayscale(1) brightness(0.55);
+}
+.escolher-efeitos > summary {
+  min-height: 2.5rem;
+  padding: 0.45rem 0.9rem;
+  border: 1.5px solid var(--linha);
+  border-radius: 4px;
+}
+/* presa à barra da peça, para nunca sair da tela */
+.escolher-efeitos > div {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.5rem);
+  z-index: 2;
+  display: grid;
+  width: 13.5rem;
+  max-height: min(20rem, 40dvh);
+  padding: 0.5rem 0.9rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  border: 1.5px solid var(--linha);
+  border-radius: 4px;
+  background: var(--folha);
+}
+
 /* de quem é a vez no combate */
 .peca.na-vez::before {
   content: '';

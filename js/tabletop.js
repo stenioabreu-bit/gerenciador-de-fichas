@@ -1,6 +1,7 @@
 // Tabletop: o mestre põe um mapa na mesa e todos veem as peças se moverem ao vivo.
 import { CLIMAS, MEIO_DIA, ateHora, brilhoDosTokens, corDoCeu, corDoMapa, criarClima, formatarHora, horaCerta, lerHora } from './ambiente.js';
 import { emCombate, lerPv, naOrdem, novoPv, passarVez } from './combate.js';
+import { EFEITOS, efeitosDe, iconeEfeito } from './efeitos.js';
 import { ajustarTamanho, casaLivre, distancia, encaixar, gradeInicial, iniciais, limitar, nomeLivre } from './grade.js';
 import { prepararMapa } from './imagem.js';
 import * as nuvem from './nuvem.js';
@@ -297,10 +298,11 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
     const figura = h('span', { class: 'figura' });
     const nome = h('span', { class: 'nome-peca' });
     const pv = barraPv();
-    const el = h('button', { type: 'button', class: 'peca', onkeydown: (e) => tecla(e, peca(id)) }, figura, h('span', { class: 'etiquetas' }, pv.el, nome));
+    const efeitos = h('span', { class: 'efeitos' });
+    const el = h('button', { type: 'button', class: 'peca', onkeydown: (e) => tecla(e, peca(id)) }, figura, efeitos, h('span', { class: 'etiquetas' }, pv.el, nome));
     el.dataset.id = id;
     camada.append(el);
-    return { el, figura, nome, pv };
+    return { el, figura, nome, pv, efeitos };
   }
   function desenharPecas() {
     const lista = cena() ? pecas : [];
@@ -320,7 +322,16 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       no.nome.textContent = p.nome;
       const vida = vidaDe(p);
       no.pv.mostrar(vida);
-      no.el.setAttribute('aria-label', `${p.nome}${vida ? `, ${vida.pv} de ${vida.maximo} PV` : ''}, coluna ${Math.floor(p.x) + 1}, linha ${Math.floor(p.y) + 1}${p.oculta ? ', oculta' : ''}`);
+      const efeitos = efeitosDe(p);
+      const nomesEfeitos = efeitos.map(([, nome]) => nome).join(', ');
+      if (no.el.title !== nomesEfeitos) {
+        no.el.title = nomesEfeitos;
+        // no token cabem quatro; o resto vira um número
+        const cabem = efeitos.length > 4 ? 3 : 4;
+        no.efeitos.replaceChildren(...efeitos.slice(0, cabem).map(([id]) => h('i', {}, iconeEfeito(id))), ...(efeitos.length > cabem ? [h('i', {}, `+${efeitos.length - cabem}`)] : []));
+      }
+      no.el.classList.toggle('morto', efeitos.some(([id]) => id === 'morto'));
+      no.el.setAttribute('aria-label', `${p.nome}${vida ? `, ${vida.pv} de ${vida.maximo} PV` : ''}${nomesEfeitos && `, ${nomesEfeitos}`}, coluna ${Math.floor(p.x) + 1}, linha ${Math.floor(p.y) + 1}${p.oculta ? ', oculta' : ''}`);
       no.el.classList.toggle('minha', podeMover(p));
       no.el.classList.toggle('oculta', p.oculta);
       no.el.classList.toggle('escolhida', p.id === escolhida);
@@ -580,7 +591,7 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
   palco.addEventListener('pointerup', soltar);
   palco.addEventListener('pointercancel', soltar);
   palco.addEventListener('wheel', (e) => {
-    if (!cena()) return;
+    if (!cena() || e.target.closest('.escolher-efeitos')) return;
     e.preventDefault();
     const { x, y } = noPalco(e);
     // pinça no touchpad chega como rolagem com Ctrl; não tem fim, então vale depois de uma pausa
@@ -688,6 +699,13 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
           mestre && campo({ rotulo: 'Quem move', tipo: 'select', opcoes: [...donos], ler: () => p.dono, gravar: (dono) => mudar({ dono }) }),
           mestre && campo({ rotulo: 'Oculta', tipo: 'checkbox', ler: () => p.oculta, gravar: (oculta) => mudar({ oculta }) }),
           ligaveis.size > 1 && campo({ rotulo: 'Ficha', tipo: 'select', opcoes: [...ligaveis], ler: () => p.ficha ?? '', gravar: (id) => ligarFicha(peca(p.id), id) }),
+          h(
+            'details',
+            { class: 'escolher-efeitos' },
+            h('summary', {}, () => { const n = efeitosDe(peca(p.id) ?? p).length; return n ? `Efeitos (${n})` : 'Efeitos'; }),
+            h('div', {}, Object.entries(EFEITOS).map(([id, [nome]]) =>
+              campo({ rotulo: [iconeEfeito(id), nome], tipo: 'checkbox', ler: () => peca(p.id)?.efeitos?.includes(id), gravar: (sim) => { const outros = (peca(p.id).efeitos ?? []).filter((x) => x !== id); mudar({ efeitos: sim ? [...outros, id] : outros }); } }))),
+          ),
           podeAbrir && h('button', { type: 'button', class: 'secundario', onclick: () => abrirFicha(p.ficha) }, 'Abrir ficha'),
           h('button', { type: 'button', class: 'secundario', onclick: () => tirar(p) }, 'Tirar do mapa'),
         ];
@@ -698,7 +716,15 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
   const retrato = (p) => {
     const figura = h('span', { class: 'figura' });
     porImagem(figura, p, () => {});
-    return h('button', { type: 'button', class: 'retrato', title: 'Mostrar no mapa; dois cliques abrem a ficha', onclick: () => mostrarNoMapa(peca(p.id)) }, figura, h('span', {}, p.nome, p.oculta && h('small', {}, ' oculta')));
+    const efeitos = h('small', { class: 'efeitos-na-lista' });
+    vivo(() => {
+      const atuais = efeitosDe(peca(p.id) ?? p);
+      const nomes = atuais.map(([, nome]) => nome).join(', ');
+      if (efeitos.title === nomes) return;
+      efeitos.title = nomes;
+      efeitos.replaceChildren(...atuais.map(([id]) => iconeEfeito(id)));
+    });
+    return h('button', { type: 'button', class: 'retrato', title: 'Mostrar no mapa; dois cliques abrem a ficha', onclick: () => mostrarNoMapa(peca(p.id)) }, figura, h('span', {}, p.nome, p.oculta && h('small', {}, ' oculta'), efeitos));
   };
   function linhaDaOrdem({ id, ...inicial }) {
     const p = () => peca(id) ?? { id, ...inicial }; // a peça pode sair do mapa antes de a lista ser refeita

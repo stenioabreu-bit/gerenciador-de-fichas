@@ -90,7 +90,7 @@ service cloud.firestore {
           && (mestre() || (request.resource.data.dono == request.auth.uid && request.resource.data.oculta == false));
         allow update: if membro() && pecaValida(request.resource.data)
           && (mestre() || (resource.data.dono == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x', 'y', 'nome', 'tamanho', 'ficha', 'iniciativa', 'pv', 'pvMaximo'])));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x', 'y', 'nome', 'tamanho', 'ficha', 'iniciativa', 'pv', 'pvMaximo', 'efeitos'])));
         allow delete: if membro() && (resource.data.dono == request.auth.uid || mestre());
       }
     }
@@ -98,7 +98,8 @@ service cloud.firestore {
     function numeroOuNada(p, chave) { return p.get(chave, null) == null || p.get(chave, null) is number; }
     // iniciativa: em combate; pv e pvMaximo: só de peça sem ficha.
     function pecaValida(p) {
-      return p.keys().hasOnly(['token', 'dono', 'nome', 'x', 'y', 'tamanho', 'oculta', 'ficha', 'iniciativa', 'pv', 'pvMaximo'])
+      return p.keys().hasOnly(['token', 'dono', 'nome', 'x', 'y', 'tamanho', 'oculta', 'ficha', 'iniciativa', 'pv', 'pvMaximo', 'efeitos'])
+        && p.get('efeitos', []) is list && p.get('efeitos', []).size() <= 40
         && p.get('ficha', '') is string && numeroOuNada(p, 'iniciativa') && numeroOuNada(p, 'pv') && numeroOuNada(p, 'pvMaximo')
         && p.token is string && p.dono is string && p.oculta is bool
         && p.nome is string && p.nome.size() <= 100
