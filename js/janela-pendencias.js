@@ -8,6 +8,7 @@ const botao = (rotulo, onclick, classe = 'secundario') => h('button', { type: 'b
 const pronto = (fechar) => h('div', { class: 'acoes' }, botao('Pronto', fechar, 'principal'));
 /** Linha viva com o que ainda falta de um tipo. */
 const contador = (ctx, id) => h('p', { class: 'conta', role: 'status' }, () => pendencias(ctx.ficha, ctx.calc).find((p) => (p.nome ?? p.tipo) === id)?.texto ?? 'Tudo certo aqui.');
+const completo = (ctx, id) => !pendencias(ctx.ficha, ctx.calc).some((p) => (p.nome ?? p.tipo) === id);
 const marcar = (rotulo, extra) => campo({ rotulo, tipo: 'checkbox', ...extra });
 
 /** Sub-raça ou subclasse, com o texto de cada uma para comparar. */
@@ -36,7 +37,7 @@ function escolherPericias(ctx, especializar) {
     h('p', { class: 'dica' }, especializar ? 'Escolha entre as perícias em que o personagem já é proficiente.' : `Ao lado está de onde cada uma pode vir. ${ctx.calc.classe?.pericias.escolher ? `${ctx.calc.classe.nome} escolhe ${ctx.calc.classe.pericias.escolher}.` : ''} A raça pode dar outras.`),
     contador(ctx, especializar ? 'especializacao' : 'pericias'),
     ids.length ? null : h('p', { class: 'vazio' }, 'Escolha primeiro as perícias.'),
-    h('div', { class: 'marcados' }, ids.map((id) => marcar(origem(id) && !especializar ? `${PERICIAS[id][0]} (${origem(id)})` : PERICIAS[id][0], { ler: () => ctx.ficha.pericias[id] > (especializar ? 1 : 0), gravar: (sim) => ctx.mudar(`pericias.${id}`, especializar ? (sim ? 2 : 1) : sim ? 1 : 0) }))),
+    h('div', { class: 'marcados' }, ids.map((id) => marcar(origem(id) && !especializar ? `${PERICIAS[id][0]} (${origem(id)})` : PERICIAS[id][0], { disabled: () => !(ctx.ficha.pericias[id] > (especializar ? 1 : 0)) && completo(ctx, especializar ? 'especializacao' : 'pericias'), ler: () => ctx.ficha.pericias[id] > (especializar ? 1 : 0), gravar: (sim) => ctx.mudar(`pericias.${id}`, especializar ? (sim ? 2 : 1) : sim ? 1 : 0) }))),
     pronto(fechar),
   ]);
 }
@@ -54,7 +55,7 @@ export function escolherOpcoes(ctx, nome) {
   janela(nome, (fechar) => [
     h('p', { class: 'dica' }, `Neste nível você fica com ${quantos(total, 'opção', 'opções')}. Abra cada uma para ler.`),
     contador(ctx, nome),
-    h('div', {}, opcoes.map((o) => h('div', { class: 'magia' }, campo({ tipo: 'checkbox', 'aria-label': `Escolher ${o.nome}`, ler: () => atuais().includes(o.nome), gravar: (sim) => trocar(o.nome, sim) }), h('div', { class: 'rolavel' }, h('details', { class: 'habilidade' }, h('summary', {}, o.nome), paragrafos(o.texto)))))),
+    h('div', {}, opcoes.map((o) => h('div', { class: 'magia' }, campo({ tipo: 'checkbox', 'aria-label': `Escolher ${o.nome}`, disabled: () => total > 1 && !atuais().includes(o.nome) && atuais().length >= total, ler: () => atuais().includes(o.nome), gravar: (sim) => trocar(o.nome, sim) }), h('div', { class: 'rolavel' }, h('details', { class: 'habilidade' }, h('summary', {}, o.nome), paragrafos(o.texto)))))),
     pronto(fechar),
   ], 'larga');
 }

@@ -65,7 +65,8 @@ export const liberarMembro = (email) => membros.mudar((l) => [...l, email.trim()
 export const removerMembro = (email) => membros.mudar((l) => l.filter((m) => m !== email));
 
 const minhas = (l) => l.filter((x) => mestre || x.dono === usuario.uid);
-export const observarFichas = (f) => fichas.observar((l) => f(minhas(l)));
+export const observarFichas = (f) => fichas.observar((l) => f(l.filter((x) => mestre || x.dono === usuario.uid || x.visivel === 'todos').map((x) => ({ visivel: 'dono', ...x }))));
+export const mudarVisivel = (id, visivel) => fichas.mudar((l) => l.map((f) => (f.id === id ? { ...f, visivel } : f)));
 export const criarFicha = (ficha) => {
   const id = crypto.randomUUID();
   return { id, pronto: fichas.mudar((l) => [...l, { id, dono: usuario.uid, donoNome: usuario.nome, dados: copia(ficha) }]) };

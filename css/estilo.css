@@ -640,6 +640,18 @@ summary:has(.para-chat) {
 .habilidade > p {
   max-width: 44rem;
 }
+.leitura {
+  min-width: 0;
+  border: 0;
+}
+.leitura :disabled {
+  opacity: 1;
+}
+/* o que só serve para quem edita */
+.leitura :is(.para-chat, .acoes, .habilidade .secundario, select:has(option[value='-'])) {
+  display: none;
+}
+
 /* ---------- o que falta escolher */
 .faltam {
   margin-left: 0.6rem;

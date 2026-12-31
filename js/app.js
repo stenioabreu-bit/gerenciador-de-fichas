@@ -32,7 +32,7 @@ const verificar = nuvem.observarSessao(async (nova) => {
   livro = LIVRO_VAZIO;
   if (sessao.estado === 'dentro') {
     const semChat = (erro) => tentar(() => Promise.reject(erro), 'O chat não carregou.');
-    parar.push(conectar({ fala: quemFala, rola: () => aberta?.ficha.nome || quemFala(), rolagens: rolagensPorNome }, semChat));
+    parar.push(conectar({ fala: quemFala, rola: () => abertaMinha()?.ficha.nome || quemFala(), rolagens: rolagensPorNome }, semChat));
     navegar();
     const lido = await tentar(nuvem.lerLivro, 'O conteúdo do livro não carregou.');
     if (sessao !== nova) return; // saiu ou trocou de conta enquanto carregava
@@ -50,6 +50,9 @@ function minhaFicha() {
   const minhas = (fichas ?? []).filter((f) => f.dono === sessao.usuario.uid);
   return minhas.find((f) => f.id === aberta?.id) ?? (!sessao.mestre && minhas.length === 1 ? minhas[0] : null);
 }
+const podeEditar = ({ dono }) => sessao.mestre || dono === sessao.usuario.uid;
+/** Ficha aberta, se for da pessoa: a de outro jogador é só leitura e não rola por ela. */
+const abertaMinha = () => (aberta?.podeEditar ? aberta : null);
 const quemFala = () => minhaFicha()?.dados.nome || sessao.usuario.nome.split(' ')[0];
 /** {ficha, calc} pelo id, já com o que ainda não foi salvo; null se a pessoa não pode ver a ficha. */
 function lerFicha(id) {
@@ -60,7 +63,7 @@ function lerFicha(id) {
   return { ficha, calc: calcular(ficha, livro) };
 }
 function rolagensPorNome() {
-  const lida = aberta ?? lerFicha(minhaFicha()?.id);
+  const lida = abertaMinha() ?? lerFicha(minhaFicha()?.id);
   return lida ? [...rolagensDaFicha(lida.ficha, lida.calc), ...rolagensDosTextos({ ...lida, livro })] : [];
 }
 
@@ -83,7 +86,7 @@ function publicarVida(id, { ficha, calc } = lerFicha(id)) {
   return nuvem.publicarVida(id, { pv: ficha.pv, maximo: calc.pvMaximo, temporario: ficha.pvTemporario, deJogador: !doMestre });
 }
 function abrirPorCima(id) {
-  if (!fichas?.some((f) => f.id === id)) return aviso('Só o dono da ficha e o mestre podem abrir.');
+  if (!fichas?.some((f) => f.id === id)) return aviso('O dono desta ficha não a deixou visível.');
   if (aberta?.id === id) return;
   gravarAgora();
   aberta = abrir(id);
@@ -156,7 +159,7 @@ function telaInicial() {
       : fichas.length
         ? h('ul', { class: 'fichas' }, fichas.map(({ id, dono, donoNome }) => {
             const { ficha, calc } = lerFicha(id);
-            const faltam = livro === LIVRO_VAZIO ? 0 : abertas(ficha, calc).length;
+            const faltam = livro === LIVRO_VAZIO || !podeEditar({ dono }) ? 0 : abertas(ficha, calc).length;
             return h('li', {}, h('a', { href: `#${id}` }, h('strong', {}, ficha.nome || 'Sem nome', faltam > 0 && h('small', { class: 'faltam' }, quantos(faltam, 'pendência', 'pendências'))), h('span', {}, resumo(calc, ficha)), h('span', {}, `${ficha.pv} de ${calc.pvMaximo} PV`), dono !== sessao.usuario.uid && h('span', { class: 'dono' }, donoNome)));
           }))
         : h('p', { class: 'vazio' }, 'Nenhuma ficha ainda. Crie a primeira para começar.'),
@@ -212,6 +215,12 @@ function abrir(id) {
     id,
     ficha,
     livro,
+    donoNome: registro.donoNome,
+    podeEditar: podeEditar(registro),
+    get visivel() {
+      return fichas?.find((f) => f.id === id)?.visivel ?? 'dono';
+    },
+    mudarVisivel: (visivel) => tentar(() => nuvem.mudarVisivel(id, visivel), 'A visibilidade não mudou.'),
     get homebrew() {
       return homebrew;
     },
@@ -234,6 +243,7 @@ function abrir(id) {
       ctx.aplicar({ [chave]: novo });
     },
     aplicar: (mudancas) => {
+      if (!ctx.podeEditar) return;
       const limpas = normalizarFicha(mudancas);
       const eraCheio = ficha.pv === ctx.calc.pvMaximo;
       const nivelAntes = ficha.nivel;
@@ -270,7 +280,7 @@ function recalcular() {
 async function gravarAgora() {
   clearTimeout(espera);
   const ctx = aberta;
-  if (!ctx) return;
+  if (!ctx?.podeEditar) return;
   const atuais = textos(ctx.ficha);
   const mudou = Object.keys(atuais).filter((k) => atuais[k] !== ctx.base[k]);
   if (!mudou.length) return;
@@ -288,13 +298,15 @@ async function gravarAgora() {
 }
 
 function receberFichas(lista) {
-  fichas = lista.sort((a, b) => String(a.dados.nome).localeCompare(String(b.dados.nome)));
+  // as da pessoa primeiro
+  const alheia = (f) => !sessao.mestre && f.dono !== sessao.usuario.uid;
+  fichas = lista.sort((a, b) => alheia(a) - alheia(b) || String(a.dados.nome).localeCompare(String(b.dados.nome)));
   const semAberta = () => (tabletop ? atualizarTela() : navegar());
   if (!aberta) return semAberta();
   const remota = fichas.find((f) => f.id === aberta.id);
   if (!remota) {
     aberta = null;
-    aviso('Esta ficha foi apagada.');
+    aviso('Esta ficha foi apagada ou deixou de ser visível.');
     return semAberta();
   }
   // traz o que outra pessoa mudou, sem mexer no que ainda não foi salvo aqui
@@ -321,7 +333,7 @@ function navegar() {
     tabletop = abrirTabletop({
       mestre: sessao.mestre,
       usuario: sessao.usuario,
-      fichas: () => (fichas ?? []).map(({ id, dono, donoNome, dados }) => ({ id, dono, donoNome, nome: dados.nome || 'Sem nome' })),
+      fichas: () => (fichas ?? []).filter(podeEditar).map(({ id, dono, donoNome, dados }) => ({ id, dono, donoNome, nome: dados.nome || 'Sem nome' })),
       abrirFicha: abrirPorCima,
       publicarVida: (id) => tentar(() => publicarVida(id), 'Os PV não apareceram no mapa.'),
       rolarIniciativa,

@@ -6,7 +6,7 @@ import { gifDaRolagem, gifDoTipo, gifEscolhido } from './gifs.js';
 import { gerarPdf } from './impressao.js';
 import { abrirGifs } from './janela-gif.js';
 import { avisoPendencias, escolherOpcoes, mostrarNivelNovo } from './janela-pendencias.js';
-import { opcoesDe } from './pendencias.js';
+import { opcoesDe, vagasDeMagia } from './pendencias.js';
 import { ATRIBUTOS, PERICIAS, alterarPv, calcularAtaque, comBonus, comSinal, descansoLongo, emMetros, gifDoAtaque } from './regras.js';
 import { atualizarTela, aviso, bloco, campo, h, janela, tentar } from './tela.js';
 import { emIngles, temIngles, traduzir } from './traducao.js';
@@ -29,11 +29,14 @@ export function telaFicha(ctx) {
     ['itens', 'Itens', abaItens],
     ['historia', 'História', abaHistoria],
   ];
+  // ficha de outra pessoa: dá para ler e trocar de aba, mais nada
+  const conteudo = (el) => (ctx.podeEditar ? el : h('fieldset', { class: 'leitura', disabled: true }, el));
   return [
-    cabecalho(partes),
-    avisoPendencias(ctx),
+    ctx.podeEditar ? null : h('p', { class: 'conferir' }, `Ficha de ${ctx.donoNome}, só para leitura.`),
+    conteudo(cabecalho(partes)),
+    ctx.podeEditar ? avisoPendencias(ctx) : null,
     h('nav', { class: 'abas', 'aria-label': 'Partes da ficha' }, abas.map(([id, nome]) => h('button', { type: 'button', 'aria-current': () => (ctx.aba === id ? 'page' : null), onclick: () => ctx.trocarAba(id) }, nome))),
-    bloco(() => ctx.aba, () => abas.find(([id]) => id === ctx.aba)[2](partes), { class: 'conteudo' }),
+    conteudo(bloco(() => ctx.aba, () => abas.find(([id]) => id === ctx.aba)[2](partes), { class: 'conteudo' })),
   ];
 }
 
@@ -68,6 +71,7 @@ function cabecalho({ ctx, entrada }) {
       subopcoes('Subclasse', 'subclasse', () => ctx.calc.classe?.subclasses),
       entrada('nivel', 'Nível', { tipo: 'number', min: 1, max: 20, aoSair: true, gravar: (v) => { ctx.mudar('nivel', v); mostrarNivelNovo(ctx); } }),
       h('div', { class: 'campo' }, h('span', {}, 'Antecedente'), h('button', { type: 'button', class: 'escolha', onclick: trocar('antecedente') }, () => ctx.calc.antecedente?.nome || ctx.ficha.antecedente.id || 'Escolher')),
+      campo({ rotulo: 'Ficha visível', tipo: 'select', title: 'O mestre sempre vê. Os outros só leem, não editam.', opcoes: [['dono', 'Apenas para mim'], ['todos', 'Todos']], ler: () => ctx.visivel, gravar: ctx.mudarVisivel }),
     ),
     h('div', { class: 'acoes' }, h('button', { type: 'button', class: 'secundario', onclick: () => gerarPdf(ctx) }, 'Gerar PDF'), h('button', { type: 'button', class: 'secundario', onclick: ctx.apagar }, 'Apagar ficha'), h('span', { class: 'salvo', role: 'status' }, () => ctx.situacao)),
   );
@@ -430,6 +434,7 @@ export function buscarMagia(ctx, { ate = 9, nivel = '', preparada = false, conta
   const doLivro = ctx.livro.classes.some((c) => c.id === ctx.ficha.classe.id && c.conjuracao);
   const filtros = { nome: '', classe: doLivro ? ctx.ficha.classe.id : ctx.calc.subclasse?.conjuracao ? 'wizard' : '', nivel };
   const semAcento = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  let semLimite = false;
   janela(
     'Adicionar magia',
     () => {
@@ -440,7 +445,14 @@ export function buscarMagia(ctx, { ate = 9, nivel = '', preparada = false, conta
           ...(achadas.length ? [] : [h('li', { class: 'vazio' }, ctx.livro.magias.length ? 'Nenhuma magia com esses filtros.' : 'O mestre ainda não enviou o conteúdo do livro.')]),
           ...achadas.map((m) => {
             const tem = ctx.ficha.magias.some((x) => x.id === m.id);
-            const botao = h('button', { type: 'button', class: 'secundario', disabled: tem, onclick: () => { ctx.mudar('magias', [...ctx.ficha.magias, { id: m.id, nome: m.nome, nivel: m.nivel, texto: '', preparada: preparada && m.nivel > 0 }]); botao.disabled = true; botao.textContent = 'Na ficha'; } }, tem ? 'Na ficha' : 'Adicionar');
+            const cheio = !tem && !semLimite && vagasDeMagia(ctx.ficha, ctx.calc, m.nivel) === 0;
+            const trocar = () => {
+              ctx.mudar('magias', tem ? ctx.ficha.magias.filter((x) => x.id !== m.id) : [...ctx.ficha.magias, { id: m.id, nome: m.nome, nivel: m.nivel, texto: '', preparada: preparada && m.nivel > 0 }]);
+              const { scrollTop } = lista;
+              desenhar();
+              lista.scrollTop = scrollTop;
+            };
+            const botao = h('button', { type: 'button', class: tem ? 'principal' : 'secundario', disabled: cheio, title: cheio ? 'Limite atingido: remova uma para trocar' : '', 'aria-label': `${tem ? 'Remover' : 'Adicionar'} ${m.nome}`, onclick: trocar }, tem ? 'Remover' : 'Adicionar');
             return h('li', {}, h('details', { class: 'habilidade' }, h('summary', {}, m.nome, h('small', {}, circulo(m.nivel).replace('Truques', 'truque'))), h('p', { class: 'dica' }, detalhesMagia(m).join('. ')), paragrafos(m.texto)), botao);
           }),
         );
@@ -456,6 +468,7 @@ export function buscarMagia(ctx, { ate = 9, nivel = '', preparada = false, conta
           filtro('classe', 'Classe', { tipo: 'select', opcoes: [['', 'Todas'], ...ctx.livro.classes.filter((c) => c.conjuracao).map((c) => [c.id, c.nome])] }),
           filtro('nivel', 'Círculo', { tipo: 'select', opcoes: [['', ate < 9 ? `Até o ${ate}º` : 'Todos'], ...Array.from({ length: 10 }, (_, n) => [n, circulo(n)])] }),
         ),
+        campo({ rotulo: 'Permitir passar do limite (regra da casa, item mágico)', tipo: 'checkbox', ler: () => semLimite, gravar: (sim) => { semLimite = sim; desenhar(); } }),
         lista,
       ];
     },

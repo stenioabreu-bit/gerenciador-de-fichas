@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abertas, novidades, pendencias } from '../js/pendencias.js';
+import { abertas, novidades, pendencias, vagasDeMagia } from '../js/pendencias.js';
 import { calcular, normalizarFicha } from '../js/regras.js';
 
 const espacos = [[2], [3], [4, 2], [4, 3], [4, 3, 2]];
@@ -54,4 +54,11 @@ test('dispensar esconde até a exigência crescer', () => {
 test('novidades do nível', () => {
   const [ficha] = montar({ nivel: 3, classe: { id: 'sorcerer' } });
   assert.deepEqual(novidades(ficha, 2, livro).slice(0, 4), ['1 magia nova, até o 2º círculo', '1 espaço de magia de 1º círculo', '2 espaços de magia de 2º círculo', 'a escolha da subclasse']);
+});
+
+test('vagas de truque e magia param no limite, menos no grimório', () => {
+  const vagas = (dados, circulo) => vagasDeMagia(...montar({ nivel: 1, ...dados }), circulo);
+  const magias = [...Array(4).fill({ nivel: 0 }), { nivel: 1 }];
+  assert.deepEqual([vagas({ classe: { id: 'sorcerer' }, magias }, 0), vagas({ classe: { id: 'sorcerer' }, magias }, 1)], [0, 1]);
+  assert.deepEqual([vagas({ classe: { id: 'wizard' }, magias }, 1), vagas({}, 0)], [Infinity, Infinity]);
 });

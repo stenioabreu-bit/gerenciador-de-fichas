@@ -62,15 +62,24 @@ export const observarMembros = (avisar) => onSnapshot(collection(db, 'membros'),
 export const liberarMembro = (email) => setDoc(doc(db, 'membros', email.trim().toLowerCase()), { liberado: serverTimestamp() });
 export const removerMembro = (email) => deleteDoc(doc(db, 'membros', email));
 
-/** Fichas da pessoa; o mestre recebe as da mesa inteira. */
+/** Fichas da pessoa e as que os outros deixaram visíveis; o mestre recebe as da mesa inteira. */
 export const observarFichas = (avisar, falhar) => {
   const todas = collection(db, 'fichas');
-  return onSnapshot(
-    mestre ? todas : query(todas, where('dono', '==', usuario.uid)),
-    (s) => avisar(s.docs.map((d) => ({ id: d.id, dono: d.data().dono, donoNome: d.data().donoNome, dados: desempacotar(d.data().dados) }))),
-    falhar,
-  );
+  const ler = (s) => s.docs.map((d) => ({ id: d.id, dono: d.data().dono, donoNome: d.data().donoNome, visivel: d.data().visivel ?? 'dono', dados: desempacotar(d.data().dados) }));
+  if (mestre) return onSnapshot(todas, (s) => avisar(ler(s)), falhar);
+  const { uid } = usuario;
+  let minhas = null;
+  let dosOutros = [];
+  const juntar = () => minhas && avisar([...minhas, ...dosOutros]);
+  const paradas = [
+    onSnapshot(query(todas, where('dono', '==', uid)), (s) => { minhas = ler(s); juntar(); }, falhar),
+    // se só esta falhar, a pessoa continua com as próprias
+    onSnapshot(query(todas, where('visivel', '==', 'todos')), (s) => { dosOutros = ler(s).filter((f) => f.dono !== uid); juntar(); }, console.error),
+  ];
+  return () => paradas.forEach((parar) => parar());
 };
+/** visivel = 'dono' ou 'todos'. O mestre vê sempre. */
+export const mudarVisivel = (id, visivel) => updateDoc(doc(db, 'fichas', id), { visivel });
 export const criarFicha = (ficha) => {
   const nova = doc(collection(db, 'fichas'));
   return { id: nova.id, pronto: setDoc(nova, { dono: usuario.uid, donoNome: usuario.nome, dados: empacotar(ficha) }) };

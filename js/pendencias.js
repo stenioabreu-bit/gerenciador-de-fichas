@@ -38,6 +38,13 @@ function conjuracao(ficha, calc) {
   return { truques, magias, preparadas };
 }
 
+/** Quantos truques (círculo 0) ou magias ainda cabem; Infinity quando não há limite: o mago copia para o grimório e quem prepara vê a lista toda. */
+export function vagasDeMagia(ficha, calc, circulo) {
+  const { truques, magias } = conjuracao(ficha, calc);
+  const limite = circulo === 0 ? truques : calc.classe?.id === 'wizard' ? 0 : magias;
+  return limite ? Math.max(0, limite - ficha.magias.filter((m) => (m.nivel === 0) === (circulo === 0)).length) : Infinity;
+}
+
 /** Perícias que raça, classe e antecedente dão: {total, daClasse, fixas}. */
 export function periciasDevidas({ classe, antecedente, tracos }) {
   const textos = tracos.map((t) => t.texto).join('\n');

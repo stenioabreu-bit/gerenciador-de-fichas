@@ -26,7 +26,8 @@ service cloud.firestore {
     }
 
     match /fichas/{id} {
-      allow read: if membro() && (resource.data.dono == request.auth.uid || mestre());
+      // "visivel" é escolha do dono: com 'todos', a mesa lê, mas só ele e o mestre editam.
+      allow read: if membro() && (resource.data.dono == request.auth.uid || resource.data.get('visivel', 'dono') == 'todos' || mestre());
       allow create: if membro() && request.resource.data.dono == request.auth.uid;
       allow update: if membro() && (resource.data.dono == request.auth.uid || mestre())
         && request.resource.data.dono == resource.data.dono;
