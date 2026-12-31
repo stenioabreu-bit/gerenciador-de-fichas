@@ -78,7 +78,14 @@ export const criarFicha = (ficha) => {
 /** Grava só os campos que mudaram, para mestre e jogador não se sobrescreverem. */
 export const salvarFicha = (id, mudancas) =>
   updateDoc(doc(db, 'fichas', id), Object.fromEntries(Object.entries(empacotar(mudancas)).map(([k, v]) => [`dados.${k}`, v])));
-export const apagarFicha = (id) => deleteDoc(doc(db, 'fichas', id));
+export const apagarFicha = (id) => {
+  deleteDoc(doc(db, 'vidas', id)).catch(console.error); // antes da ficha: a regra confere de quem ela é
+  return deleteDoc(doc(db, 'fichas', id));
+};
+
+/** PV das fichas para mostrar nos tokens, {id da ficha: {pv, maximo, temporario, deJogador}}. A mesa inteira lê. */
+export const observarVidas = (avisar, falhar) => onSnapshot(collection(db, 'vidas'), (s) => avisar(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), falhar);
+export const publicarVida = (id, vida) => setDoc(doc(db, 'vidas', id), vida);
 
 /** Classes e raças de homebrew compartilhadas com a mesa. */
 export const observarHomebrew = (avisar, falhar) =>
@@ -137,9 +144,10 @@ const lerToken = (d) => {
   return { ...token, id: d.id, imagem: new Blob([imagem.toUint8Array()], { type: tipo }) };
 };
 
-/** Id do mapa que os jogadores estão vendo, ou null. */
-export const observarCenaAtual = (avisar, falhar) => onSnapshot(doc(db, 'mesa', 'atual'), (d) => avisar(d.data()?.cena ?? null), falhar);
-export const mostrarCena = (id) => setDoc(doc(db, 'mesa', 'atual'), { cena: id });
+/** {cena, hora}: id do mapa que os jogadores estão vendo e hora do dia em minutos; null no que ainda não foi escolhido. */
+export const observarMesa = (avisar, falhar) => onSnapshot(doc(db, 'mesa', 'atual'), (d) => avisar({ cena: d.data()?.cena ?? null, hora: d.data()?.hora ?? null }), falhar);
+export const mostrarCena = (id) => setDoc(doc(db, 'mesa', 'atual'), { cena: id }, { merge: true });
+export const mudarHora = (hora) => setDoc(doc(db, 'mesa', 'atual'), { hora }, { merge: true });
 
 /** Todos os mapas (só o mestre pode listar). */
 export const observarCenas = (avisar, falhar) => onSnapshot(collection(db, 'cenas'), (s) => avisar(s.docs.map(lerCena)), falhar);
@@ -191,4 +199,5 @@ export const lerImagemToken = async (id) => {
 };
 export const criarToken = async (token, imagem) =>
   addDoc(collection(db, 'tokens'), { ...token, dono: usuario.uid, tipo: imagem.type, imagem: Bytes.fromUint8Array(await paraBytes(imagem)) });
+export const mudarToken = (id, mudancas) => updateDoc(doc(db, 'tokens', id), mudancas);
 export const apagarToken = (id) => deleteDoc(doc(db, 'tokens', id));

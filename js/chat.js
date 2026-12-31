@@ -1,5 +1,6 @@
 // Chat da mesa: mensagens e rolagens de todos, ao vivo.
-// Mensagem e rolagem são o mesmo registro: a mensagem não tem título e guarda o texto em "detalhe".
+// Tudo é o mesmo registro. A mensagem não tem título e guarda o texto em "detalhe"; a descrição de magia ou
+// habilidade tem título, texto em "detalhe" e destaque "descricao".
 import { interpretar, sugerir, tituloTeste } from './comandos.js';
 import { rolar, sortear } from './dados.js';
 import { observarChat, publicarNoChat } from './nuvem.js';
@@ -42,6 +43,7 @@ const hora = (quando) => {
 function criarItem(r, nova) {
   const topo = h('header', {}, h('strong', {}, r.quem || 'Você'), h('time', {}, r.secreta ? 'secreta' : hora(r.quando)));
   if (!r.titulo) return h('li', { class: 'mensagem' }, topo, h('p', {}, r.detalhe));
+  if (descricao(r)) return h('li', { class: 'descricao' }, topo, h('b', {}, r.titulo), textoLongo(r.detalhe));
   const classe = r.secreta ? 'rolagem secreta' : 'rolagem';
   if (repetida(r)) return h('li', { class: `${classe} repetida` }, topo, h('b', {}, r.titulo), h('ol', {}, r.detalhe.split('\n').map((linha) => h('li', {}, comDescartes(linha)))));
   const total = h('output', { class: `total ${r.destaque}` }, r.total);
@@ -49,8 +51,17 @@ function criarItem(r, nova) {
   return h('li', { class: classe }, topo, total, h('div', {}, h('b', {}, r.titulo), h('small', {}, comDescartes(r.detalhe))));
 }
 
+const descricao = (r) => r.destaque === 'descricao';
+function textoLongo(texto) {
+  const el = h('div', {}, texto.split('\n').filter(Boolean).map((t) => h('p', {}, t)));
+  if (texto.length < 450) return el;
+  el.className = 'cortado';
+  const botao = h('button', { type: 'button', class: 'link', onclick: () => (botao.textContent = el.classList.toggle('cortado') ? 'Ler tudo' : 'Mostrar menos') }, 'Ler tudo');
+  return [el, botao];
+}
+
 /** Rolagem com "6#": uma linha por vez, "total ⟵ dados". */
-const repetida = (r) => r.detalhe.includes('\n');
+const repetida = (r) => !descricao(r) && r.detalhe.includes('\n');
 /** ~n~ é um dado que não contou. */
 const comDescartes = (texto) => texto.split(/~(\d+)~/).map((parte, i) => (i % 2 ? h('s', {}, parte) : parte));
 
@@ -73,7 +84,7 @@ function publicar(registro, secreta = false) {
   if (pessoa && !secreta) {
     const publicado = publicarNoChat(registro);
     id = publicado.id;
-    tentar(() => publicado.pronto, registro.titulo ? 'A mesa não viu esta rolagem.' : 'A mensagem não foi enviada.');
+    tentar(() => publicado.pronto, registro.titulo && !descricao(registro) ? 'A mesa não viu esta rolagem.' : 'A mensagem não foi enviada.');
   }
   guardar([{ ...registro, id, secreta, quando: Date.now() }], true);
   lista.scrollTop = lista.scrollHeight;
@@ -81,12 +92,16 @@ function publicar(registro, secreta = false) {
 }
 
 const DESTAQUES = { 20: 'critico', 1: 'falha' };
-/** Secreta = só quem rolou vê. */
-const publicarRolagem = (titulo, { total, detalhe, natural }, secreta) =>
-  publicar({ quem: pessoa?.rola().slice(0, 200) ?? '', titulo: titulo.slice(0, 200), total, detalhe: detalhe.slice(0, 1000), destaque: DESTAQUES[natural] ?? '' }, secreta);
+/** Secreta = só quem rolou vê. quem = nome do token, quando não é o da ficha da pessoa. */
+const publicarRolagem = (titulo, { total, detalhe, natural }, secreta, quem = pessoa?.rola() ?? '') =>
+  publicar({ quem: quem.slice(0, 200), titulo: titulo.slice(0, 200), total, detalhe: detalhe.slice(0, 1000), destaque: DESTAQUES[natural] ?? '' }, secreta);
 
-/** Teste de d20 clicado na ficha. */
-export const rolarTeste = (nome, bonus) => publicarRolagem(tituloTeste(nome, bonus), rolar(comBonus('1d20', bonus)));
+/** Teste de d20 clicado na ficha ou no tabletop. */
+export const rolarTeste = (nome, bonus, { secreta, quem } = {}) => publicarRolagem(tituloTeste(nome, bonus), rolar(comBonus('1d20', bonus)), secreta, quem);
+
+/** Mostra à mesa o texto de uma habilidade ou magia. */
+export const mandarDescricao = (nome, texto) =>
+  publicar({ quem: pessoa?.rola().slice(0, 200) ?? '', titulo: nome.slice(0, 200), total: 0, detalhe: texto.length > 6000 ? `${texto.slice(0, 5999)}…` : texto, destaque: 'descricao' });
 
 /** Dano e dado de vida clicados na ficha. Devolve null quando a expressão não é válida. */
 export function rolarExpressao(nome, expressao, critico = false) {
@@ -132,13 +147,14 @@ export function conectar(quem, falhar) {
 
 function resumir(r) {
   if (!r.titulo) return r.detalhe;
+  if (descricao(r)) return `${r.titulo}: ${r.detalhe.slice(0, 200)}`;
   return [`${r.titulo}: `, repetida(r) ? r.detalhe.split('\n').map((linha) => linha.split(' ')[0]).join(', ') : comDescartes(r.detalhe)];
 }
 
 /** Com o chat fechado, o que chega passa por alguns segundos acima do botão. */
 function anunciar(r) {
   const el = h('li', {}, h('span', { class: 'explicacao' }, h('strong', {}, r.quem), h('span', {}, resumir(r))));
-  if (r.titulo && !repetida(r)) {
+  if (r.titulo && !repetida(r) && !descricao(r)) {
     const total = h('output', {});
     el.prepend(total);
     animar(total, r);

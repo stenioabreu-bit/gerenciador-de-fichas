@@ -41,13 +41,14 @@ const fichas = colecao([], 'fichas');
 const homebrew = colecao([], 'homebrew');
 const membros = colecao(['jogador@example.com']);
 const rolagens = colecao([], 'rolagens');
+const vidas = colecao([], 'vidas');
 const atual = colecao([], 'atual');
 const cenas = colecao([], 'cenas');
 const pecas = colecao([], 'pecas');
 const tokens = colecao([], 'tokens');
 let livro = null;
 
-window.nuvemFalsa = { fichas, homebrew, membros, rolagens, atual, cenas, pecas, tokens }; // o teste usa isto para simular outra pessoa mudando algo
+window.nuvemFalsa = { fichas, vidas, homebrew, membros, rolagens, atual, cenas, pecas, tokens }; // o teste usa isto para simular outra pessoa mudando algo
 
 export function observarSessao(avisar) {
   const verificar = () => Promise.resolve(avisar({ estado: ESTADOS[papel] ?? papel, usuario: papel === 'fora' ? undefined : usuario, mestre }));
@@ -69,7 +70,12 @@ export const criarFicha = (ficha) => {
   return { id, pronto: fichas.mudar((l) => [...l, { id, dono: usuario.uid, donoNome: usuario.nome, dados: copia(ficha) }]) };
 };
 export const salvarFicha = (id, mudancas) => fichas.mudar((l) => l.map((f) => (f.id === id ? { ...f, dados: { ...f.dados, ...copia(mudancas) } } : f)));
-export const apagarFicha = (id) => fichas.mudar((l) => l.filter((f) => f.id !== id));
+export const apagarFicha = (id) => {
+  vidas.mudar((l) => l.filter((v) => v.id !== id));
+  return fichas.mudar((l) => l.filter((f) => f.id !== id));
+};
+export const observarVidas = (avisar) => vidas.observar((l) => avisar(Object.fromEntries(l.map(({ id, ...v }) => [id, v]))));
+export const publicarVida = (id, vida) => vidas.mudar((l) => [...l.filter((v) => v.id !== id), { ...vida, id }]);
 
 export const observarHomebrew = homebrew.observar;
 export const salvarHomebrew = (tipo, conteudo) => homebrew.mudar((l) => [...l, { id: crypto.randomUUID(), tipo, meu: true, conteudo: copia(conteudo) }]);
@@ -87,8 +93,9 @@ export const publicarNoChat = (registro) => {
   return { id, pronto: rolagens.mudar((l) => [...l, { ...registro, id, dono: usuario.uid, quando: Date.now() }]) };
 };
 
-export const observarCenaAtual = (avisar) => atual.observar(([id]) => avisar(id ?? null));
-export const mostrarCena = (id) => atual.mudar(() => [id]);
+export const observarMesa = (avisar) => atual.observar(([mesa]) => avisar({ cena: null, hora: null, ...mesa }));
+export const mostrarCena = (cena) => atual.mudar(([mesa]) => [{ ...mesa, cena }]);
+export const mudarHora = (hora) => atual.mudar(([mesa]) => [{ ...mesa, hora }]);
 export const observarCenas = cenas.observar;
 export const observarCena = (id, avisar) => cenas.observar((l) => avisar(l.find((c) => c.id === id) ?? null));
 export const criarCena = async (cena, imagem) => {
@@ -112,6 +119,7 @@ export const lerImagemToken = async (id) => {
   return achar() ?? null;
 };
 export const criarToken = (token, imagem) => tokens.mudar((l) => [...l, { ...token, id: crypto.randomUUID(), dono: usuario.uid, imagem }]);
+export const mudarToken = (id, mudancas) => tokens.mudar((l) => l.map((t) => (t.id === id ? { ...t, ...mudancas } : t)));
 export const apagarToken = (id) => tokens.mudar((l) => l.filter((t) => t.id !== id));
 
 export async function lerLivro() {

@@ -33,13 +33,27 @@ service cloud.firestore {
       allow delete: if membro() && (resource.data.dono == request.auth.uid || mestre());
     }
 
+    // PV mostrado embaixo dos tokens: a mesa inteira lê só isto, o resto da ficha continua fechado.
+    match /vidas/{id} {
+      allow read: if membro();
+      allow create, update: if membro() && donoDaFicha(id) && vidaValida(request.resource.data);
+      allow delete: if membro() && donoDaFicha(id);
+    }
+    function donoDaFicha(id) {
+      return mestre() || get(/databases/$(database)/documents/fichas/$(id)).data.dono == request.auth.uid;
+    }
+    function vidaValida(v) {
+      return v.keys().hasOnly(['pv', 'maximo', 'temporario', 'deJogador'])
+        && v.pv is number && v.maximo is number && v.temporario is number && v.deJogador is bool;
+    }
+
     match /homebrew/{id} {
       allow read: if membro();
       allow create: if membro() && request.resource.data.dono == request.auth.uid;
       allow delete: if membro() && (resource.data.dono == request.auth.uid || mestre());
     }
 
-    // Chat, com mensagens e rolagens: a mesa inteira lê, cada um publica as suas e ninguém altera.
+    // Chat, com mensagens, rolagens e descrições: a mesa inteira lê, cada um publica as suas e ninguém altera.
     match /rolagens/{id} {
       allow read: if membro();
       allow create: if membro() && rolagemValida(request.resource.data);
@@ -48,10 +62,10 @@ service cloud.firestore {
       return r.keys().hasOnly(['dono', 'quem', 'titulo', 'total', 'detalhe', 'destaque', 'quando'])
         && r.dono == request.auth.uid && r.quando == request.time && r.total is number
         && r.quem is string && r.quem.size() <= 200 && r.titulo is string && r.titulo.size() <= 200
-        && r.detalhe is string && r.detalhe.size() <= 1000 && r.destaque in ['', 'critico', 'falha'];
+        && r.detalhe is string && r.detalhe.size() <= 6000 && r.destaque in ['', 'critico', 'falha', 'descricao'];
     }
 
-    // Mapa que os jogadores estão vendo.
+    // Mapa que os jogadores estão vendo e hora do dia.
     match /mesa/atual {
       allow get: if membro();
       allow write: if mestre();
@@ -74,13 +88,13 @@ service cloud.firestore {
           && (mestre() || (request.resource.data.dono == request.auth.uid && request.resource.data.oculta == false));
         allow update: if membro() && pecaValida(request.resource.data)
           && (mestre() || (resource.data.dono == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x', 'y', 'nome', 'tamanho'])));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x', 'y', 'nome', 'tamanho', 'ficha'])));
         allow delete: if membro() && (resource.data.dono == request.auth.uid || mestre());
       }
     }
     function tamanhoValido(n) { return n is number && n >= 0.5 && n <= 10; }
     function pecaValida(p) {
-      return p.keys().hasOnly(['token', 'dono', 'nome', 'x', 'y', 'tamanho', 'oculta'])
+      return p.keys().hasOnly(['token', 'dono', 'nome', 'x', 'y', 'tamanho', 'oculta', 'ficha']) && p.get('ficha', '') is string
         && p.token is string && p.dono is string && p.oculta is bool
         && p.nome is string && p.nome.size() <= 100
         && p.x is number && p.y is number && tamanhoValido(p.tamanho);
@@ -91,12 +105,15 @@ service cloud.firestore {
       allow get: if membro();
       allow list: if membro() && (resource.data.dono == request.auth.uid || mestre());
       allow create: if membro() && tokenValido(request.resource.data);
+      // só dá para trocar a ficha a que o token está ligado
+      allow update: if membro() && (resource.data.dono == request.auth.uid || mestre())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ficha']) && request.resource.data.get('ficha', '') is string;
       allow delete: if membro() && (resource.data.dono == request.auth.uid || mestre());
     }
     function tokenValido(t) {
-      return t.keys().hasOnly(['nome', 'tamanho', 'dono', 'tipo', 'imagem']) && t.dono == request.auth.uid
+      return t.keys().hasOnly(['nome', 'tamanho', 'dono', 'tipo', 'imagem', 'ficha']) && t.dono == request.auth.uid
         && t.nome is string && t.nome.size() <= 100 && tamanhoValido(t.tamanho)
-        && t.tipo is string && t.imagem is bytes;
+        && t.tipo is string && t.imagem is bytes && t.get('ficha', '') is string;
     }
 
     // Conteúdo do Livro do Jogador: só a mesa lê, só o mestre envia.

@@ -1,5 +1,5 @@
 // Tela da ficha. Recebe ctx = {ficha, calc, livro, homebrew, mudar(caminho, valor), aplicar(mudancas), ...}.
-import { rolarExpressao, rolarTeste } from './chat.js';
+import { mandarDescricao, rolarExpressao, rolarTeste } from './chat.js';
 import { escolher } from './escolher.js';
 import { gerarPdf } from './impressao.js';
 import { ATRIBUTOS, PERICIAS, calcularAtaque, comBonus, comSinal, descansoLongo, emMetros } from './regras.js';
@@ -195,11 +195,27 @@ function recursos({ ctx }) {
 }
 
 // ---------- Habilidades
+/** Botão na linha da habilidade ou magia. ler() devolve [nome, texto] na hora do clique. */
+const paraChat = (ler) =>
+  h('button', {
+    type: 'button',
+    class: 'para-chat',
+    title: 'Mandar a descrição no chat',
+    'aria-label': () => `Mandar a descrição de ${ler()[0]} no chat`,
+    onclick: (e) => {
+      e.preventDefault(); // o clique não abre nem fecha a linha
+      const [nome, texto] = ler();
+      if (texto.trim()) mandarDescricao(nome, texto);
+      else aviso(`Escreva o texto de ${nome} para mandar no chat.`);
+    },
+  }, 'Descrição');
+const textoMagia = (m) => [detalhesMagia(m).join('. '), m.texto].filter(Boolean).join('\n');
+
 const expandir = (item, titulo = item.nome) =>
   h(
     'details',
     { class: 'habilidade' },
-    h('summary', {}, titulo, item.nivel ? h('small', {}, `nível ${item.nivel}`) : null),
+    h('summary', {}, titulo, item.nivel ? h('small', {}, `nível ${item.nivel}`) : null, item.texto && paraChat(() => [titulo, item.texto])),
     paragrafos(item.texto),
     item.opcoes?.map((o) => expandir(o)),
   );
@@ -239,7 +255,7 @@ function talentos({ ctx, entrada }) {
         el.append(remover);
         return el;
       }
-      return h('details', { class: 'habilidade', open: !t.nome }, h('summary', {}, () => ctx.ficha.talentos[i]?.nome || 'Sem nome'), entrada(`talentos.${i}.nome`, 'Nome'), entrada(`talentos.${i}.texto`, 'Texto', { tipo: 'textarea' }), remover);
+      return h('details', { class: 'habilidade', open: !t.nome }, h('summary', {}, () => ctx.ficha.talentos[i]?.nome || 'Sem nome', paraChat(() => [ctx.ficha.talentos[i]?.nome || 'Sem nome', ctx.ficha.talentos[i]?.texto ?? ''])), entrada(`talentos.${i}.nome`, 'Nome'), entrada(`talentos.${i}.texto`, 'Texto', { tipo: 'textarea' }), remover);
     }),
     seletor,
   );
@@ -289,7 +305,7 @@ function abaMagias({ ctx, entrada }) {
                   h(
                     'details',
                     { class: 'habilidade' },
-                    h('summary', {}, () => (m.id ? m.nome : ctx.ficha.magias[m.i]?.nome || 'Sem nome'), m.escola && h('small', {}, [m.tempo.split(',')[0], m.alcance, m.duracao.startsWith('Concentração') && 'concentração', m.ritual && 'ritual'].filter(Boolean).join(', '))),
+                    h('summary', {}, () => (m.id ? m.nome : ctx.ficha.magias[m.i]?.nome || 'Sem nome'), m.escola && h('small', {}, [m.tempo.split(',')[0], m.alcance, m.duracao.startsWith('Concentração') && 'concentração', m.ritual && 'ritual'].filter(Boolean).join(', ')), paraChat(() => (m.escola ? [m.nome, textoMagia(m)] : [ctx.ficha.magias[m.i]?.nome || 'Sem nome', ctx.ficha.magias[m.i]?.texto ?? '']))),
                     m.escola ? [h('p', { class: 'dica' }, detalhesMagia(m).join('. ')), paragrafos(m.texto)] : [entrada(`magias.${m.i}.nome`, 'Nome'), entrada(`magias.${m.i}.nivel`, 'Círculo (0 = truque)', { tipo: 'number', min: 0, max: 9 }), entrada(`magias.${m.i}.texto`, 'Texto', { tipo: 'textarea' })],
                     h('button', { type: 'button', class: 'secundario', onclick: () => ctx.mudar('magias', ctx.ficha.magias.filter((_, j) => j !== m.i)) }, 'Remover da ficha'),
                   ),

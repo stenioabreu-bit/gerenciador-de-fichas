@@ -84,8 +84,9 @@ function pintar(c, { imagem, nome, moldura, cor, fundo, x, y, zoom }) {
   }
 }
 
-export function abrirCriador() {
-  const token = { imagem: null, nome: '', moldura: 'dupla', cor: CORES[0][0], fundo: '#dde4e1', x: 0, y: 0, zoom: 1 };
+/** fichas = [{id, nome}] a que o token pode ser ligado. */
+export function abrirCriador(fichas) {
+  const token = { imagem: null, ficha: '', nome: '', moldura: 'dupla', cor: CORES[0][0], fundo: '#dde4e1', x: 0, y: 0, zoom: 1 };
   janela(
     'Criar token',
     (fechar) => {
@@ -142,13 +143,20 @@ export function abrirCriador() {
         botao.disabled = true;
         const nome = token.nome.trim();
         await tentar(async () => {
-          await criarToken({ nome, tamanho: 1 }, await exportar(canvas, 'image/png'));
+          await criarToken({ nome, tamanho: 1, ...(token.ficha && { ficha: token.ficha }) }, await exportar(canvas, 'image/png'));
           aviso(`Token ${nome} salvo.`);
           fechar();
         }, 'O token não foi salvo.');
         botao.disabled = false;
       };
       const baixar = () => h('a', { href: canvas.toDataURL('image/png'), download: `${token.nome.trim() || 'token'}.png` }).click();
+
+      const ligar = (id) => {
+        const nome = token.nome.trim() || fichas.find((f) => f.id === id)?.nome.slice(0, 60) || '';
+        mudar({ ficha: id, nome });
+        campoNome.querySelector('input').value = nome;
+      };
+      const campoNome = campo({ rotulo: 'Nome', required: true, maxLength: 60, autocomplete: 'off', placeholder: 'Goblin', ler: () => token.nome, gravar: (nome) => mudar({ nome }) });
 
       const forma = h(
         'form',
@@ -158,7 +166,8 @@ export function abrirCriador() {
           'div',
           { class: 'opcoes-token' },
           h('label', { class: 'campo' }, h('span', {}, 'Imagem (ou cole com Ctrl+V)'), h('input', { type: 'file', accept: 'image/*', onchange: (e) => usar(e.target.files[0]) })),
-          campo({ rotulo: 'Nome', required: true, maxLength: 60, autocomplete: 'off', placeholder: 'Goblin', ler: () => token.nome, gravar: (nome) => mudar({ nome }) }),
+          fichas.length > 0 && campo({ rotulo: 'Ligar à ficha', tipo: 'select', opcoes: [['', 'Nenhuma'], ...fichas.map((f) => [f.id, f.nome])], ler: () => token.ficha, gravar: ligar }),
+          campoNome,
           campo({ rotulo: 'Moldura', tipo: 'select', opcoes: MOLDURAS, ler: () => token.moldura, gravar: (moldura) => mudar({ moldura }) }),
           h('div', { class: 'campo' }, h('span', {}, 'Cor da moldura'), amostras),
           campo({ rotulo: 'Cor do fundo', tipo: 'color', ler: () => token.fundo, gravar: (fundo) => mudar({ fundo }) }),

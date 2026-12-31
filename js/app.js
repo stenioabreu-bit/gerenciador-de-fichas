@@ -1,10 +1,10 @@
 // Ponto de entrada: login, lista de fichas, mesa e gravação automática.
-import { conectar, criarChat } from './chat.js';
+import { conectar, criarChat, rolarTeste } from './chat.js';
 import { resumo, telaFicha } from './ficha.js';
 import * as nuvem from './nuvem.js';
 import { calcular, normalizarFicha, rolagensDaFicha } from './regras.js';
 import { abrirTabletop } from './tabletop.js';
-import { atualizarTela, aviso, h, janela, montar, tentar } from './tela.js';
+import { atualizarTela, aviso, bloco, h, janela, montar, tentar } from './tela.js';
 
 const LIVRO_VAZIO = { classes: [], racas: [], magias: [], antecedentes: [], talentos: [], armas: [] };
 const app = document.getElementById('app');
@@ -14,7 +14,7 @@ let sessao = { estado: 'carregando' };
 let livro = LIVRO_VAZIO;
 let fichas = null;
 let homebrew = [];
-let aberta = null;
+let aberta = null; // ficha na tela, sozinha ou por cima do tabletop
 let tabletop = null;
 let parar = [];
 
@@ -50,13 +50,59 @@ function minhaFicha() {
   return minhas.find((f) => f.id === aberta?.id) ?? (!sessao.mestre && minhas.length === 1 ? minhas[0] : null);
 }
 const quemFala = () => minhaFicha()?.dados.nome || sessao.usuario.nome.split(' ')[0];
-function rolagensPorNome() {
-  if (aberta) return rolagensDaFicha(aberta.ficha, aberta.calc);
-  const registro = minhaFicha();
-  if (!registro) return [];
+/** {ficha, calc} pelo id, já com o que ainda não foi salvo; null se a pessoa não pode ver a ficha. */
+function lerFicha(id) {
+  if (aberta && aberta.id === id) return aberta;
+  const registro = fichas?.find((f) => f.id === id);
+  if (!registro) return null;
   const ficha = normalizarFicha(registro.dados);
-  return rolagensDaFicha(ficha, calcular(ficha, livro));
+  return { ficha, calc: calcular(ficha, livro) };
 }
+function rolagensPorNome() {
+  const lida = aberta ?? lerFicha(minhaFicha()?.id);
+  return lida ? rolagensDaFicha(lida.ficha, lida.calc) : [];
+}
+
+// ---------- fichas no tabletop
+/** Rola pela ficha do token escolhido ou, sem token, pela da pessoa. O mestre rola um d20 puro para token sem ficha. */
+function rolarIniciativa(peca) {
+  const semFicha = sessao.mestre && peca;
+  const lida = lerFicha(peca?.ficha) ?? (semFicha ? null : aberta ?? lerFicha(minhaFicha()?.id));
+  if (!lida && !semFicha) return aviso(sessao.mestre ? 'Toque em um token do mapa para rolar a iniciativa dele.' : 'Toque no seu token ligado à ficha para rolar a iniciativa.');
+  rolarTeste('Iniciativa', lida?.calc.mods.dex ?? 0, { quem: lida?.ficha.nome || peca?.nome, secreta: peca?.oculta });
+}
+/** Deixa a mesa ver no mapa os PV desta ficha. */
+function publicarVida(id, { ficha, calc } = lerFicha(id)) {
+  const doMestre = sessao.mestre && fichas.find((f) => f.id === id)?.dono === sessao.usuario.uid;
+  return nuvem.publicarVida(id, { pv: ficha.pv, maximo: calc.pvMaximo, temporario: ficha.pvTemporario, deJogador: !doMestre });
+}
+function abrirPorCima(id) {
+  if (!fichas?.some((f) => f.id === id)) return aviso('Só o dono da ficha e o mestre podem abrir.');
+  if (aberta?.id === id) return;
+  gravarAgora();
+  aberta = abrir(id);
+  atualizarTela();
+}
+function fecharPorCima() {
+  gravarAgora();
+  aberta = null;
+  atualizarTela();
+}
+const fichaPorCima = () =>
+  bloco(
+    () => aberta?.id ?? '',
+    () => {
+      if (!aberta) return null;
+      const el = h(
+        'aside',
+        { class: 'ficha-por-cima', tabIndex: -1, 'aria-label': 'Ficha', onkeydown: (e) => e.key === 'Escape' && fecharPorCima() },
+        h('button', { type: 'button', class: 'fechar', 'aria-label': 'Fechar a ficha', onclick: fecharPorCima }, '×'),
+        telaFicha(aberta),
+      );
+      queueMicrotask(() => el.focus({ preventScroll: true }));
+      return el;
+    },
+  );
 
 const entrar = () => tentar(nuvem.entrar, 'Não deu para entrar.');
 const TELAS = {
@@ -65,7 +111,7 @@ const TELAS = {
   'sem-mesa': () => porta('Criar a mesa', 'Ninguém criou a mesa ainda. Quem criar vira o mestre e libera os jogadores.', ['Criar mesa como mestre', () => tentar(async () => { await nuvem.criarMesa(); await verificar(); }, 'Não deu para criar a mesa.')]),
   'sem-acesso': () => porta('Falta liberar seu acesso', `Peça ao mestre para liberar ${sessao.usuario.email} e tente de novo.`, ['Tentar de novo', verificar]),
   erro: () => porta('Não deu para abrir a mesa', sessao.erro?.code === 'permission-denied' ? 'O banco recusou o acesso. O mestre precisa publicar as regras do Firestore.' : 'Confira sua conexão e tente de novo.', ['Tentar de novo', verificar]),
-  dentro: () => (tabletop ? tabletop.tela() : aberta ? telaFicha(aberta) : telaInicial()),
+  dentro: () => (tabletop ? [tabletop.tela(), fichaPorCima()] : aberta ? telaFicha(aberta) : telaInicial()),
 };
 const porta = (titulo, texto, [rotulo, acao]) => h('section', { class: 'porta' }, h('h1', {}, titulo), h('p', {}, texto), h('button', { type: 'button', class: 'principal', onclick: acao }, rotulo));
 
@@ -102,9 +148,8 @@ function telaInicial() {
     !fichas
       ? h('p', { class: 'vazio' }, 'Carregando as fichas…')
       : fichas.length
-        ? h('ul', { class: 'fichas' }, fichas.map(({ id, dono, donoNome, dados }) => {
-            const ficha = normalizarFicha(dados);
-            const calc = calcular(ficha, livro);
+        ? h('ul', { class: 'fichas' }, fichas.map(({ id, dono, donoNome }) => {
+            const { ficha, calc } = lerFicha(id);
             return h('li', {}, h('a', { href: `#${id}` }, h('strong', {}, ficha.nome || 'Sem nome'), h('span', {}, resumo(calc, ficha)), h('span', {}, `${ficha.pv} de ${calc.pvMaximo} PV`), dono !== sessao.usuario.uid && h('span', { class: 'dono' }, donoNome)));
           }))
         : h('p', { class: 'vazio' }, 'Nenhuma ficha ainda. Crie a primeira para começar.'),
@@ -198,7 +243,8 @@ function abrir(id) {
       clearTimeout(espera);
       aberta = null;
       tentar(() => nuvem.apagarFicha(id), 'A ficha não foi apagada.');
-      location.hash = '';
+      if (tabletop) atualizarTela();
+      else location.hash = '';
     },
   };
   return ctx;
@@ -216,6 +262,7 @@ async function gravarAgora() {
   const mudou = Object.keys(atuais).filter((k) => atuais[k] !== ctx.base[k]);
   if (!mudou.length) return;
   Object.assign(ctx.base, Object.fromEntries(mudou.map((k) => [k, atuais[k]])));
+  publicarVida(ctx.id, ctx).catch(console.error); // é só a cópia que aparece no mapa: não atrapalha salvar a ficha
   try {
     await nuvem.salvarFicha(ctx.id, Object.fromEntries(mudou.map((k) => [k, ctx.ficha[k]])));
     ctx.situacao = 'Salvo';
@@ -229,13 +276,13 @@ async function gravarAgora() {
 
 function receberFichas(lista) {
   fichas = lista.sort((a, b) => String(a.dados.nome).localeCompare(String(b.dados.nome)));
-  if (tabletop) return atualizarTela();
-  if (!aberta) return navegar();
+  const semAberta = () => (tabletop ? atualizarTela() : navegar());
+  if (!aberta) return semAberta();
   const remota = fichas.find((f) => f.id === aberta.id);
   if (!remota) {
     aberta = null;
     aviso('Esta ficha foi apagada.');
-    return navegar();
+    return semAberta();
   }
   // traz o que outra pessoa mudou, sem mexer no que ainda não foi salvo aqui
   const novos = normalizarFicha(remota.dados);
@@ -247,20 +294,25 @@ function receberFichas(lista) {
     aberta.base[k] = v;
     mudou = true;
   }
-  if (mudou) {
-    recalcular();
-    atualizarTela();
-  }
+  if (mudou) recalcular();
+  if (mudou || tabletop) atualizarTela();
 }
 
 function navegar() {
   if (sessao.estado !== 'dentro') return;
   const id = location.hash.slice(1);
-  if (aberta && aberta.id !== id) gravarAgora();
+  gravarAgora();
   fecharTabletop();
   if (id === 'tabletop') {
     aberta = null;
-    tabletop = abrirTabletop({ mestre: sessao.mestre, usuario: sessao.usuario, jogadores: () => (fichas ?? []).map((f) => [f.dono, f.donoNome]) });
+    tabletop = abrirTabletop({
+      mestre: sessao.mestre,
+      usuario: sessao.usuario,
+      fichas: () => (fichas ?? []).map(({ id, dono, donoNome, dados }) => ({ id, dono, donoNome, nome: dados.nome || 'Sem nome' })),
+      abrirFicha: abrirPorCima,
+      publicarVida: (id) => tentar(() => publicarVida(id), 'Os PV não apareceram no mapa.'),
+      rolarIniciativa,
+    });
     return desenhar();
   }
   aberta = id ? abrir(id) : null;
