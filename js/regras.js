@@ -122,6 +122,9 @@ export const normalizarFicha = objeto({
   ataques: lista(objeto({ nome: texto, atributo: umDe(CHAVES, 'str'), proficiente: logico, bonus: numero(-20, 20, 0), dano: texto, tipo: texto, danoSemAtributo: logico, gif })),
   magias: lista(objeto({ id: texto, nome: texto, nivel: numero(0, 9, 0), texto, preparada: logico, gif })), // id = magia do livro
   talentos: itens,
+  escolhas: (v) => Object.fromEntries(Object.entries(v && !Array.isArray(v) && typeof v === 'object' ? v : {}).slice(0, 50).map(([nome, nomes]) => [nome.slice(0, 200), lista(texto, 40)(nomes)])), // opções tomadas, pelo nome da habilidade
+  dispensadas: lista(texto, 100), // ver pendencias.js
+  nivelVisto: numero(1, 20, null), // último nível cujas novidades o jogador viu
   gifs: (v) => Object.fromEntries(Object.entries(v && !Array.isArray(v) && typeof v === 'object' ? v : {}).slice(0, 300).map(([nome, g]) => [nome.slice(0, 200), gif(g)])), // das habilidades, pelo nome
   proficiencias: texto,
   equipamento: texto,

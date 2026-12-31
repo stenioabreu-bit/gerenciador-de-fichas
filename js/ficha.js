@@ -5,6 +5,8 @@ import { escolher } from './escolher.js';
 import { gifDaRolagem, gifDoTipo, gifEscolhido } from './gifs.js';
 import { gerarPdf } from './impressao.js';
 import { abrirGifs } from './janela-gif.js';
+import { avisoPendencias, escolherOpcoes, mostrarNivelNovo } from './janela-pendencias.js';
+import { opcoesDe } from './pendencias.js';
 import { ATRIBUTOS, PERICIAS, alterarPv, calcularAtaque, comBonus, comSinal, descansoLongo, emMetros, gifDoAtaque } from './regras.js';
 import { atualizarTela, aviso, bloco, campo, h, janela, tentar } from './tela.js';
 import { emIngles, temIngles, traduzir } from './traducao.js';
@@ -29,25 +31,30 @@ export function telaFicha(ctx) {
   ];
   return [
     cabecalho(partes),
+    avisoPendencias(ctx),
     h('nav', { class: 'abas', 'aria-label': 'Partes da ficha' }, abas.map(([id, nome]) => h('button', { type: 'button', 'aria-current': () => (ctx.aba === id ? 'page' : null), onclick: () => ctx.trocarAba(id) }, nome))),
     bloco(() => ctx.aba, () => abas.find(([id]) => id === ctx.aba)[2](partes), { class: 'conteudo' }),
   ];
 }
 
+/** Abre a escolha de raca, classe ou antecedente e guarda na ficha. */
+export function trocarParte(ctx, tipo) {
+  escolher(tipo, ctx, (nova) => {
+    if (tipo !== 'antecedente') return ctx.aplicar({ [tipo]: nova, [`sub${tipo}`]: '' });
+    const pericias = { ...ctx.ficha.pericias };
+    (nova.homebrew ?? ctx.livro.antecedentes.find((a) => a.nome === nova.id)).pericias.forEach((p) => (pericias[p] ||= 1));
+    ctx.aplicar({ antecedente: nova, pericias });
+  });
+}
+
 function cabecalho({ ctx, entrada }) {
-  const trocar = (tipo, sub) => () => escolher(tipo, ctx, (nova) => ctx.aplicar({ [tipo]: nova, [sub]: '' }));
+  const trocar = (tipo) => () => trocarParte(ctx, tipo);
   const subopcoes = (rotulo, chave, lista) =>
     bloco(
       () => lista()?.map((s) => [s.id, s.nome]) ?? [],
       () => (lista()?.length ? entrada(chave, rotulo, { tipo: 'select', opcoes: [['', 'Escolher'], ...lista().map((s) => [s.id, s.nome])] }) : null),
       { class: 'opcional' },
     );
-  const trocarAntecedente = () =>
-    escolher('antecedente', ctx, (nova) => {
-      const pericias = { ...ctx.ficha.pericias };
-      (nova.homebrew ?? ctx.livro.antecedentes.find((a) => a.nome === nova.id)).pericias.forEach((p) => (pericias[p] ||= 1));
-      ctx.aplicar({ antecedente: nova, pericias });
-    });
   return h(
     'header',
     { class: 'cabecalho' },
@@ -55,12 +62,12 @@ function cabecalho({ ctx, entrada }) {
     h(
       'div',
       { class: 'identidade' },
-      h('div', { class: 'campo' }, h('span', {}, 'Raça'), h('button', { type: 'button', class: 'escolha', onclick: trocar('raca', 'subraca') }, () => ctx.calc.raca?.nome || 'Escolher')),
+      h('div', { class: 'campo' }, h('span', {}, 'Raça'), h('button', { type: 'button', class: 'escolha', onclick: trocar('raca') }, () => ctx.calc.raca?.nome || 'Escolher')),
       subopcoes('Sub-raça', 'subraca', () => ctx.calc.raca?.subracas),
-      h('div', { class: 'campo' }, h('span', {}, 'Classe'), h('button', { type: 'button', class: 'escolha', onclick: trocar('classe', 'subclasse') }, () => ctx.calc.classe?.nome || 'Escolher')),
+      h('div', { class: 'campo' }, h('span', {}, 'Classe'), h('button', { type: 'button', class: 'escolha', onclick: trocar('classe') }, () => ctx.calc.classe?.nome || 'Escolher')),
       subopcoes('Subclasse', 'subclasse', () => ctx.calc.classe?.subclasses),
-      entrada('nivel', 'Nível', { tipo: 'number', min: 1, max: 20 }),
-      h('div', { class: 'campo' }, h('span', {}, 'Antecedente'), h('button', { type: 'button', class: 'escolha', onclick: trocarAntecedente }, () => ctx.calc.antecedente?.nome || ctx.ficha.antecedente.id || 'Escolher')),
+      entrada('nivel', 'Nível', { tipo: 'number', min: 1, max: 20, aoSair: true, gravar: (v) => { ctx.mudar('nivel', v); mostrarNivelNovo(ctx); } }),
+      h('div', { class: 'campo' }, h('span', {}, 'Antecedente'), h('button', { type: 'button', class: 'escolha', onclick: trocar('antecedente') }, () => ctx.calc.antecedente?.nome || ctx.ficha.antecedente.id || 'Escolher')),
     ),
     h('div', { class: 'acoes' }, h('button', { type: 'button', class: 'secundario', onclick: () => gerarPdf(ctx) }, 'Gerar PDF'), h('button', { type: 'button', class: 'secundario', onclick: ctx.apagar }, 'Apagar ficha'), h('span', { class: 'salvo', role: 'status' }, () => ctx.situacao)),
   );
@@ -258,17 +265,18 @@ function rolagensDoTexto(ctx, ler) {
 }
 
 /** Habilidade que abre e fecha. Sem ctx, o texto é só para ler. */
-const expandir = (item, { titulo = item.nome, ctx } = {}) =>
+const expandir = (item, { titulo = item.nome, ctx, marcada = () => false } = {}) =>
   h(
     'div',
     { class: 'rolavel' },
     h(
       'details',
       { class: 'habilidade' },
-      h('summary', {}, titulo, item.nivel ? h('small', {}, `nível ${item.nivel}`) : null, item.texto && paraChat(() => [titulo, item.texto, ctx?.ficha.gifs[item.nome]])),
+      h('summary', {}, titulo, item.nivel ? h('small', {}, `nível ${item.nivel}`) : null, h('small', { class: 'escolhida' }, () => (marcada() ? 'escolhida' : '')), item.texto && paraChat(() => [titulo, item.texto, ctx?.ficha.gifs[item.nome]])),
       paragrafos(item.texto),
       ctx && item.texto && botaoGif(() => ({ nome: item.nome, automatico: automaticoDe(ctx, item.texto), ...gifDaHabilidade(ctx, item.nome) })),
-      item.opcoes?.map((o) => expandir(o, { ctx })),
+      ctx && item.opcoes && opcoesDe(item.nome, ctx.calc, ctx.ficha.nivel) > 0 && h('button', { type: 'button', class: 'secundario', onclick: () => escolherOpcoes(ctx, item.nome) }, 'Escolher opções'),
+      item.opcoes?.map((o) => expandir(o, { ctx, marcada: () => ctx?.ficha.escolhas[item.nome]?.includes(o.nome) })),
     ),
     ctx && item.texto && rolagensDoTexto(ctx, () => ({ ...item, gif: ctx.ficha.gifs[item.nome] })),
   );
@@ -416,22 +424,23 @@ export function rolagensDosTextos(ctx) {
   });
 }
 
-function buscarMagia(ctx) {
+/** ate limita o círculo, nivel já vem filtrado, preparada marca o que entrar e conta é a linha com o que falta. */
+export function buscarMagia(ctx, { ate = 9, nivel = '', preparada = false, conta = null } = {}) {
   // cavaleiro e trapaceiro arcanos usam a lista do mago
   const doLivro = ctx.livro.classes.some((c) => c.id === ctx.ficha.classe.id && c.conjuracao);
-  const filtros = { nome: '', classe: doLivro ? ctx.ficha.classe.id : ctx.calc.subclasse?.conjuracao ? 'wizard' : '', nivel: '' };
+  const filtros = { nome: '', classe: doLivro ? ctx.ficha.classe.id : ctx.calc.subclasse?.conjuracao ? 'wizard' : '', nivel };
   const semAcento = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   janela(
     'Adicionar magia',
     () => {
       const lista = h('ul', { class: 'opcoes magias' });
       const desenhar = () => {
-        const achadas = ctx.livro.magias.filter((m) => semAcento(m.nome).includes(semAcento(filtros.nome)) && (!filtros.classe || m.classes.includes(filtros.classe)) && (filtros.nivel === '' || m.nivel === Number(filtros.nivel)));
+        const achadas = ctx.livro.magias.filter((m) => semAcento(m.nome).includes(semAcento(filtros.nome)) && (!filtros.classe || m.classes.includes(filtros.classe)) && (filtros.nivel === '' ? m.nivel <= ate && (ate === 9 || m.nivel > 0) : m.nivel === Number(filtros.nivel)));
         lista.replaceChildren(
           ...(achadas.length ? [] : [h('li', { class: 'vazio' }, ctx.livro.magias.length ? 'Nenhuma magia com esses filtros.' : 'O mestre ainda não enviou o conteúdo do livro.')]),
           ...achadas.map((m) => {
             const tem = ctx.ficha.magias.some((x) => x.id === m.id);
-            const botao = h('button', { type: 'button', class: 'secundario', disabled: tem, onclick: () => { ctx.mudar('magias', [...ctx.ficha.magias, { id: m.id, nome: m.nome, nivel: m.nivel, texto: '', preparada: false }]); botao.disabled = true; botao.textContent = 'Na ficha'; } }, tem ? 'Na ficha' : 'Adicionar');
+            const botao = h('button', { type: 'button', class: 'secundario', disabled: tem, onclick: () => { ctx.mudar('magias', [...ctx.ficha.magias, { id: m.id, nome: m.nome, nivel: m.nivel, texto: '', preparada: preparada && m.nivel > 0 }]); botao.disabled = true; botao.textContent = 'Na ficha'; } }, tem ? 'Na ficha' : 'Adicionar');
             return h('li', {}, h('details', { class: 'habilidade' }, h('summary', {}, m.nome, h('small', {}, circulo(m.nivel).replace('Truques', 'truque'))), h('p', { class: 'dica' }, detalhesMagia(m).join('. ')), paragrafos(m.texto)), botao);
           }),
         );
@@ -439,12 +448,13 @@ function buscarMagia(ctx) {
       const filtro = (chave, rotulo, extra) => campo({ rotulo, ler: () => filtros[chave], gravar: (v) => { filtros[chave] = v; desenhar(); }, ...extra });
       desenhar();
       return [
+        conta,
         h(
           'div',
           { class: 'linha' },
           filtro('nome', 'Nome', { tipo: 'search' }),
           filtro('classe', 'Classe', { tipo: 'select', opcoes: [['', 'Todas'], ...ctx.livro.classes.filter((c) => c.conjuracao).map((c) => [c.id, c.nome])] }),
-          filtro('nivel', 'Círculo', { tipo: 'select', opcoes: [['', 'Todos'], ...Array.from({ length: 10 }, (_, n) => [n, circulo(n)])] }),
+          filtro('nivel', 'Círculo', { tipo: 'select', opcoes: [['', ate < 9 ? `Até o ${ate}º` : 'Todos'], ...Array.from({ length: 10 }, (_, n) => [n, circulo(n)])] }),
         ),
         lista,
       ];

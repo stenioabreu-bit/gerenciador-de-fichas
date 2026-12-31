@@ -2,6 +2,7 @@
 import { conectar, criarChat, rolarTeste } from './chat.js';
 import { resumo, rolagensDosTextos, telaFicha } from './ficha.js';
 import * as nuvem from './nuvem.js';
+import { abertas, quantos } from './pendencias.js';
 import { alterarPv, calcular, normalizarFicha, rolagensDaFicha } from './regras.js';
 import { abrirTabletop } from './tabletop.js';
 import { atualizarTela, aviso, bloco, h, janela, montar, tentar } from './tela.js';
@@ -155,7 +156,8 @@ function telaInicial() {
       : fichas.length
         ? h('ul', { class: 'fichas' }, fichas.map(({ id, dono, donoNome }) => {
             const { ficha, calc } = lerFicha(id);
-            return h('li', {}, h('a', { href: `#${id}` }, h('strong', {}, ficha.nome || 'Sem nome'), h('span', {}, resumo(calc, ficha)), h('span', {}, `${ficha.pv} de ${calc.pvMaximo} PV`), dono !== sessao.usuario.uid && h('span', { class: 'dono' }, donoNome)));
+            const faltam = livro === LIVRO_VAZIO ? 0 : abertas(ficha, calc).length;
+            return h('li', {}, h('a', { href: `#${id}` }, h('strong', {}, ficha.nome || 'Sem nome', faltam > 0 && h('small', { class: 'faltam' }, quantos(faltam, 'pendência', 'pendências'))), h('span', {}, resumo(calc, ficha)), h('span', {}, `${ficha.pv} de ${calc.pvMaximo} PV`), dono !== sessao.usuario.uid && h('span', { class: 'dono' }, donoNome)));
           }))
         : h('p', { class: 'vazio' }, 'Nenhuma ficha ainda. Crie a primeira para começar.'),
   ];
@@ -234,7 +236,11 @@ function abrir(id) {
     aplicar: (mudancas) => {
       const limpas = normalizarFicha(mudancas);
       const eraCheio = ficha.pv === ctx.calc.pvMaximo;
+      const nivelAntes = ficha.nivel;
       for (const k of Object.keys(mudancas)) ficha[k] = limpas[k];
+      // de onde contar as novidades de nível; ver janela-pendencias.js
+      if (ficha.nivel > nivelAntes) ficha.nivelVisto ??= nivelAntes;
+      else if (ficha.nivelVisto > ficha.nivel) ficha.nivelVisto = ficha.nivel;
       recalcular();
       // quem está com a vida cheia continua cheio ao mudar de classe, nível ou Constituição
       if (eraCheio && !('pv' in mudancas)) ficha.pv = ctx.calc.pvMaximo;
