@@ -61,6 +61,38 @@ function letra(c, texto, x, y, tamanho, cor, forca) {
   c.restore();
 }
 
+/** Brilho suave da cor ("r g b") na borda, que some para dentro e para fora. */
+function halo(c, cor, forca) {
+  const tinta = c.createRadialGradient(0, 0, 0.62, 0, 0, 1.2);
+  tinta.addColorStop(0, `rgb(${cor} / 0)`);
+  tinta.addColorStop(0.62, `rgb(${cor} / 0.8)`);
+  tinta.addColorStop(1, `rgb(${cor} / 0)`);
+  bola(c, 0, 0, 1.3, tinta, forca);
+}
+let rascunho; // canvas à parte: o degradê que apaga o topo não pode apagar os outros efeitos
+/** O mesmo brilho, só embaixo e sumindo aos poucos até o alto dos ombros. */
+function haloEmbaixo(c, cor, forca) {
+  rascunho ??= Object.assign(document.createElement('canvas'), { width: 200, height: 200 });
+  const r = rascunho.getContext('2d');
+  r.setTransform(1, 0, 0, 1, 0, 0);
+  r.globalCompositeOperation = 'source-over';
+  r.clearRect(0, 0, 200, 200);
+  r.setTransform(100 / ALCANCE, 0, 0, 100 / ALCANCE, 100, 100);
+  halo(r, cor, 1);
+  const some = r.createLinearGradient(0, -0.6, 0, 0.35);
+  some.addColorStop(0, 'rgb(0 0 0 / 0)');
+  some.addColorStop(1, '#000');
+  r.globalAlpha = 1;
+  r.globalCompositeOperation = 'destination-in';
+  r.fillStyle = some;
+  r.fillRect(-ALCANCE, -ALCANCE, ALCANCE * 2, ALCANCE * 2);
+  c.globalAlpha = forca;
+  c.drawImage(rascunho, -ALCANCE, -ALCANCE, ALCANCE * 2, ALCANCE * 2);
+}
+const respira = (t, dura) => 0.5 + 0.5 * Math.sin((t * TAU) / dura);
+/** Batida de coração: duas pulsadas e uma pausa. */
+const batida = (t, dura) => { const p = (t / dura) % 1; return Math.max(0, 1 - Math.abs(p - 0.12) * 11, 0.7 - Math.abs(p - 0.34) * 8); };
+
 const DESENHOS = {
   queimando(c, t) {
     // línguas de fogo que sobem da metade de baixo da borda, laranja por fora e amarelo por dentro
@@ -84,13 +116,8 @@ const DESENHOS = {
     for (let i = 0; i < 8; i++) { const p = vida(t, i + 90, 1.5); bola(c, (sorte(i, 5) - 0.5) * 2 + Math.sin(t * 3 + i) * 0.08, 0.6 - p * 1.9, 0.028, '#ffc247', 1 - p); }
   },
   envenenado(c, t) {
-    for (let i = 0; i < 11; i++) {
-      const p = vida(t, i, 2.2);
-      const x = (sorte(i, 1) - 0.5) * 1.9 + Math.sin(t * 2 + i) * 0.05;
-      const r = 0.05 + sorte(i, 2) * 0.08;
-      if (p < 0.9) { arco(c, x, 0.95 - p * 1.9, r, 0, TAU, '#7be04a', 0.03, 0.9); bola(c, x - r * 0.35, 0.95 - p * 1.9 - r * 0.35, r * 0.2, '#fff', 0.9); }
-      else for (let k = 0; k < 5; k++) { const a = (k * TAU) / 5; const d = r + (p - 0.9) * 1.6; bola(c, x + Math.cos(a) * d, -0.76 + Math.sin(a) * d, 0.02, '#a8f07a', (1 - p) * 10); }
-    }
+    halo(c, '104 200 60', 0.6 + 0.3 * respira(t, 3));
+    for (let i = 0; i < 5; i++) { const p = vida(t, i, 3); const [x] = naBorda((i / 5) * Math.PI + 0.3, 0.9); bola(c, x, 0.7 - p * 1.2, 0.035, '#a8f07a', some(p) * 0.7); }
   },
   congelado(c, t) {
     for (let i = 0; i < 15; i++) {
@@ -102,15 +129,7 @@ const DESENHOS = {
     for (let i = 0; i < 4; i++) { const p = vida(t, i, 2.4); const [x, y] = naBorda(sorte(i, 3) * TAU, 0.85); const r = 0.14 * some(p); linha(c, [[x - r, y], [x + r, y]], '#fff', 0.025, some(p)); linha(c, [[x, y - r], [x, y + r]], '#fff', 0.025, some(p)); }
   },
   sangrando(c, t) {
-    for (let i = 0; i < 7; i++) {
-      const a = Math.PI * (0.1 + (i + sorte(i) * 0.6) * 0.125);
-      const [x, y] = naBorda(a, 0.97);
-      const p = vida(t, i, 1.9);
-      const pende = 0.08 + 0.16 * Math.min(1, p * 2);
-      linha(c, [[x, y - 0.1], [x, y + pende]], '#b3121f', 0.07, 0.95);
-      bola(c, x, y + pende, 0.055, '#b3121f');
-      if (p > 0.5) bola(c, x, y + pende + (p - 0.5) ** 2 * 2.6, 0.045, '#d3202f', 1 - (p - 0.5) * 1.6);
-    }
+    haloEmbaixo(c, '190 20 34', 0.75 + 0.25 * respira(t, 2.4));
   },
   petrificado(c, t) {
     for (let i = 0; i < 6; i++) {
@@ -163,15 +182,10 @@ const DESENHOS = {
     for (let i = 0; i < 8; i++) { const p = vida(t, i, 2); const lado = i % 2 ? 1 : -1; bola(c, lado * (0.5 + p * 0.75), 0.95 - some(p) * 0.12, 0.06 + p * 0.1, '#cbb893', 0.5 * (1 - p)); }
   },
   agarrado(c, t) {
-    const puxa = 0.03 * Math.sin(t * 5) * (Math.sin(t * 0.9) > 0.3 ? 1 : 0);
-    for (let i = 0; i < 16; i++) {
-      const [x, y] = naBorda((i * TAU) / 16, 0.97 + puxa);
-      c.save();
-      c.translate(x, y);
-      c.rotate((i * TAU) / 16 + Math.PI / 2);
-      for (const [cor, g] of [['#20262a', 0.09], ['#b9c4c9', 0.045]]) { c.globalAlpha = 1; c.strokeStyle = cor; c.lineWidth = g; c.beginPath(); c.ellipse(0, 0, i % 2 ? 0.16 : 0.13, i % 2 ? 0.02 : 0.075, 0, 0, TAU); c.stroke(); }
-      c.restore();
-    }
+    // um aro escuro que aperta devagar
+    const r = 1 - 0.06 * respira(t, 2.2);
+    arco(c, 0, 0, r, 0, TAU, '#1b1410', 0.12, 0.85);
+    arco(c, 0, 0, r, 0, TAU, '#c98a4b', 0.045, 0.95);
   },
   impedido(c, t) {
     const balanca = Math.sin(t * 1.3) * 0.015;
@@ -252,8 +266,7 @@ const DESENHOS = {
     for (let i = 0; i < 6; i++) { const a = (i * TAU) / 6 - Math.PI / 2; const f = 0.45 + 0.55 * Math.max(0, Math.sin(t * 2.2 - i * 1.05)); linha(c, [naBorda(a + 0.06, 1.16), naBorda(a + TAU / 6 - 0.06, 1.16)], '#dbe8ff', 0.045, f); forma(c, [naBorda(a + 0.06, 1.16), naBorda(a + TAU / 6 - 0.06, 1.16), naBorda(a + TAU / 6 - 0.06, 0.98), naBorda(a + 0.06, 0.98)], '#6f9bff', f * 0.55); }
   },
   furia(c, t) {
-    for (const lado of [-1, 1]) for (let i = 0; i < 6; i++) { const p = (t / 0.9 + i / 6) % 1; bola(c, lado * (0.72 + p * 0.5), -0.6 - p * 0.45 + (sorte(i) - 0.5) * 0.1, 0.05 + p * 0.12, '#fff', 0.55 * (1 - p)); }
-    for (let i = 0; i < 9; i++) { const a = (i * TAU) / 9 + 0.3; const r = 0.12 + 0.1 * Math.abs(Math.sin(t * 6 + i * 2)); forma(c, [naBorda(a - 0.1, 0.98), naBorda(a, 0.98 + r), naBorda(a + 0.1, 0.98)], '#ff3b2f', 0.9); }
+    halo(c, '255 58 32', 0.5 + 0.5 * batida(t, 1.1));
   },
   acelerado(c, t) {
     // rastro de vento que sai pela esquerda, como em quadrinho
@@ -267,16 +280,9 @@ const DESENHOS = {
     }
   },
   voando(c, t) {
-    const bate = Math.sin(t * 5) * 0.32;
-    c.globalAlpha = 0.3; c.fillStyle = '#000'; c.beginPath(); c.ellipse(0, 1.28, 0.6 - bate * 0.2, 0.1, 0, 0, TAU); c.fill();
-    for (const lado of [-1, 1]) {
-      c.save();
-      c.scale(lado, 1);
-      c.translate(0.78, -0.12);
-      c.rotate(-bate);
-      for (let i = 0; i < 4; i++) { c.globalAlpha = 0.95; c.fillStyle = i % 2 ? '#e4f2fb' : '#ffffff'; c.strokeStyle = '#6f8fa6'; c.lineWidth = 0.02; c.beginPath(); c.moveTo(0, i * 0.1); c.quadraticCurveTo(0.4, -0.42 + i * 0.16, 0.62 - i * 0.09, -0.34 + i * 0.22); c.quadraticCurveTo(0.35, i * 0.17 + 0.02, 0, i * 0.1 + 0.12); c.fill(); c.stroke(); }
-      c.restore();
-    }
+    // só a sombra no chão; a figura sobe e desce no CSS, no mesmo ritmo
+    const alto = respira(t, 2.4);
+    for (let i = 0; i < 4; i++) { c.globalAlpha = 0.13 - 0.04 * alto; c.fillStyle = '#000'; c.beginPath(); c.ellipse(0, 1.16, (0.72 - i * 0.12) * (1 - 0.15 * alto), 0.13 - i * 0.022, 0, 0, TAU); c.fill(); }
   },
 };
 export const temDesenho = (id) => Object.hasOwn(DESENHOS, id);

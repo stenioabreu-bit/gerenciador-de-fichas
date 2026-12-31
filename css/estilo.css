@@ -1184,13 +1184,10 @@ summary:has(.para-chat) {
   animation: figura-ofega 2.6s ease-in-out infinite;
 }
 [data-efeitos~='voando'] .figura {
-  animation: figura-flutua 1.26s ease-in-out infinite;
+  animation: figura-flutua 2.4s ease-in-out infinite;
 }
 [data-efeitos~='amedrontado'] .figura {
   animation: figura-treme 0.16s linear infinite;
-}
-[data-efeitos~='furia'] .figura {
-  animation: figura-explode 1.6s linear infinite;
 }
 @keyframes figura-ofega {
   50% {
@@ -1208,22 +1205,6 @@ summary:has(.para-chat) {
   }
   75% {
     transform: translateX(-1.2%);
-  }
-}
-/* fica quieto e dá uns trancos */
-@keyframes figura-explode {
-  0%,
-  70%,
-  100% {
-    transform: none;
-  }
-  76%,
-  88% {
-    transform: translate(2%, -1%) scale(1.03);
-  }
-  82%,
-  94% {
-    transform: translate(-2%, 1%) scale(1.03);
   }
 }
 .escolher-efeitos > summary {
