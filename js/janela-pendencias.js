@@ -140,7 +140,7 @@ export const avisoPendencias = (ctx) =>
       const novo = temNovidade(ctx);
       if (!lista.length && !novo) return null;
       const resto = lista.length - 2;
-      return h('div', { class: 'conferir acoes' }, h('span', {}, novo && h('strong', {}, `Você chegou ao nível ${ctx.ficha.nivel}. `), lista.slice(0, 2).map((p) => `${p.texto}${p.tipo === 'opcoes' ? ` (${p.nome})` : ''}. `), resto > 0 && `E mais ${quantos(resto, 'item', 'itens')}.`), botao(lista.length ? 'Escolher com calma' : 'Ver o que mudou', () => abrirPendencias(ctx)));
+      return h('div', { class: 'conferir acoes' }, h('span', {}, novo && h('strong', {}, `Você chegou ao nível ${ctx.ficha.nivel}. `), lista.slice(0, 2).map((p) => `${p.texto}${p.tipo === 'opcoes' ? ` (${p.nome})` : ''}. `), resto > 0 && `E mais ${quantos(resto, 'item', 'itens')}.`), botao(lista.length ? 'Escolha' : 'Ver o que mudou', () => abrirPendencias(ctx)));
     },
     { class: 'opcional', role: 'status' },
   );

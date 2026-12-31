@@ -3,6 +3,7 @@
 // habilidade tem título, texto em "detalhe" e destaque "descricao".
 import { interpretar, sugerir, tituloTeste } from './comandos.js';
 import { rolar, sortear } from './dados.js';
+import { contaDesenhada, desenharDado, facesDe } from './desenho-dados.js';
 import { gifDaMensagem } from './gifs.js';
 import { imagemGif } from './janela-gif.js';
 import { observarChat, publicarNoChat } from './nuvem.js';
@@ -24,16 +25,21 @@ const naoVistas = h('b', {});
 const botao = h('button', { type: 'button', class: 'abrir-chat', hidden: true, onclick: () => abrir(true, true) }, 'Chat', naoVistas);
 let painel;
 
-/** Embaralha números no elemento antes de mostrar o total. */
-function animar(el, { total, destaque }) {
+/** Total no formato do dado rolado; nova = embaralha números antes de parar no valor. */
+function criarTotal({ titulo, detalhe, total, destaque }, nova) {
+  const [faces] = facesDe(titulo, detalhe);
+  const { el, escrever } = desenharDado(faces, total, 'output');
+  el.className = `dado total ${destaque}`;
+  if (!nova) return el;
   let passos = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 7;
-  el.className = 'total rolando';
+  el.className = 'dado total rolando';
   const passo = () => {
-    el.textContent = passos ? sortear(20) : total;
+    escrever(passos ? sortear(faces ?? 20) : total);
     if (passos--) setTimeout(passo, 45);
-    else el.className = `total ${destaque}`;
+    else el.className = `dado total ${destaque}`;
   };
   passo();
+  return el;
 }
 
 const hora = (quando) => {
@@ -47,10 +53,8 @@ function criarItem(r, nova) {
   if (!r.titulo) return h('li', { class: 'mensagem' }, topo, imagemGif(r.gif) ?? h('p', {}, r.detalhe));
   if (descricao(r)) return h('li', { class: 'descricao' }, topo, h('b', {}, r.titulo), textoLongo(r.detalhe), imagemGif(r.gif));
   const classe = r.secreta ? 'rolagem secreta' : 'rolagem';
-  if (repetida(r)) return h('li', { class: `${classe} repetida` }, topo, h('b', {}, r.titulo), h('ol', {}, r.detalhe.split('\n').map((linha) => h('li', {}, comDescartes(linha)))), imagemGif(r.gif));
-  const total = h('output', { class: `total ${r.destaque}` }, r.total);
-  if (nova) animar(total, r);
-  return h('li', { class: classe }, topo, total, h('div', {}, h('b', {}, r.titulo), h('small', {}, comDescartes(r.detalhe))), imagemGif(r.gif));
+  if (repetida(r)) return h('li', { class: `${classe} repetida` }, topo, h('b', {}, r.titulo), h('ol', {}, r.detalhe.split('\n').map((linha) => h('li', { class: 'conta-dados' }, contaDesenhada(linha, facesDe(r.titulo, r.detalhe))))), imagemGif(r.gif));
+  return h('li', { class: classe }, topo, criarTotal(r, nova), h('div', {}, h('b', {}, r.titulo), h('small', { class: 'conta-dados' }, contaDesenhada(r.detalhe, facesDe(r.titulo, r.detalhe)))), imagemGif(r.gif));
 }
 
 const descricao = (r) => r.destaque === 'descricao';
@@ -64,8 +68,6 @@ function textoLongo(texto) {
 
 /** Rolagem com "6#": uma linha por vez, "total ⟵ dados". */
 const repetida = (r) => !descricao(r) && r.detalhe.includes('\n');
-/** ~n~ é um dado que não contou. */
-const comDescartes = (texto) => texto.split(/~(\d+)~/).map((parte, i) => (i % 2 ? h('s', {}, parte) : parte));
 
 function guardar(novos, animarNovos = false) {
   const noFim = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 80;
@@ -154,17 +156,13 @@ export function conectar(quem, falhar) {
 function resumir(r) {
   if (!r.titulo) return r.gif ? '' : r.detalhe;
   if (descricao(r)) return `${r.titulo}: ${r.detalhe.slice(0, 200)}`;
-  return [`${r.titulo}: `, repetida(r) ? r.detalhe.split('\n').map((linha) => linha.split(' ')[0]).join(', ') : comDescartes(r.detalhe)];
+  return repetida(r) ? `${r.titulo}: ${r.detalhe.split('\n').map((linha) => linha.split(' ')[0]).join(', ')}` : r.titulo;
 }
 
 /** Com o chat fechado, o que chega passa por alguns segundos acima do botão. */
 function anunciar(r) {
-  const el = h('li', {}, h('span', { class: 'explicacao' }, h('strong', {}, r.quem), h('span', {}, resumir(r))));
-  if (r.titulo && !repetida(r) && !descricao(r)) {
-    const total = h('output', {});
-    el.prepend(total);
-    animar(total, r);
-  }
+  const simples = r.titulo && !repetida(r) && !descricao(r);
+  const el = h('li', {}, simples && criarTotal(r, true), h('span', { class: 'explicacao' }, h('strong', {}, r.quem), h('span', {}, resumir(r)), simples && h('small', { class: 'conta-dados' }, contaDesenhada(r.detalhe, facesDe(r.titulo, r.detalhe)))));
   const gif = imagemGif(r.gif);
   if (gif) el.append(gif);
   passando.append(el);
