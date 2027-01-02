@@ -46,13 +46,11 @@ const atual = colecao([], 'atual');
 const cenas = colecao([], 'cenas');
 const pecas = colecao([], 'pecas');
 const jogadas = colecao([], 'jogadas');
-const roteiros = colecao([], 'roteiros');
-const aovivo = colecao([], 'aovivo');
 const tokens = colecao([], 'tokens');
 const gifs = colecao([], 'gifs');
 let livro = null;
 
-window.nuvemFalsa = { fichas, vidas, homebrew, membros, rolagens, atual, cenas, pecas, jogadas, roteiros, aovivo, tokens, gifs }; // o teste usa isto para simular outra pessoa mudando algo
+window.nuvemFalsa = { fichas, vidas, homebrew, membros, rolagens, atual, cenas, pecas, jogadas, tokens, gifs }; // o teste usa isto para simular outra pessoa mudando algo
 
 export function observarSessao(avisar) {
   const verificar = () => Promise.resolve(avisar({ estado: ESTADOS[papel] ?? papel, usuario: papel === 'fora' ? undefined : usuario, mestre }));
@@ -121,8 +119,6 @@ export const observarJogadas = (cena, avisar) => jogadas.observar((l) => avisar(
 export const publicarJogada = (cena, jogada) => jogadas.mudar((l) => [...l.filter((j) => j.cena !== cena || j.dono !== usuario.uid), { ...copia(jogada), cena, dono: usuario.uid, quando: Date.now() }]);
 export const apagarJogada = (cena, dono) => jogadas.mudar((l) => l.filter((j) => j.cena !== cena || j.dono !== dono));
 
-const umPor = (c) => [(cena, avisar) => c.observar((l) => avisar(l.find((x) => x.cena === cena)?.valor ?? null)), (cena, valor) => c.mudar((l) => [...l.filter((x) => x.cena !== cena), { cena, valor: copia(valor) }])];
-const [lerRoteiro, guardarRoteiro] = umPor(roteiros);
 export const tomarJogada = async (cena, dono, id) => {
   const existe = jogadas.ver().some((j) => j.cena === cena && j.dono === dono && j.id === id);
   if (existe) await apagarJogada(cena, dono);
@@ -134,9 +130,6 @@ const lerPrivado = async () => (bestiario ??= parametros.has('vazio') ? { monstr
 export const lerBestiario = async () => (await lerPrivado()).monstros;
 export const lerArte = async (id) => { const t = (await lerPrivado()).artes[id]; return t instanceof Blob ? t : t ? (await fetch(`data:image/webp;base64,${t}`)).blob() : null; };
 export const enviarBestiario = async (monstros, artes, contar) => { bestiario = { monstros, artes: Object.fromEntries(artes) }; contar(1); };
-export const observarRoteiro = (cena, avisar) => lerRoteiro(cena, (v) => avisar(v ?? []));
-export const salvarRoteiro = guardarRoteiro;
-export const [observarAoVivo, publicarAoVivo] = umPor(aovivo);
 
 export const observarTokens = (avisar) => tokens.observar((l) => avisar(minhas(l)));
 export const lerImagemToken = async (id) => {

@@ -100,10 +100,6 @@ export function tocarGolpe({ golpe, impactos }, impacto, longe) {
 export function tocarClique() {
   if (somLigado()) nota(canais.interface, audio.currentTime, { tipo: 'triangle', de: 660, ate: 880, dura: 0.09, forca: 0.3 });
 }
-export function tocarSino() {
-  if (!somLigado()) return;
-  [[196, 1], [392, 0.5], [470, 0.4], [588, 0.25], [1045, 0.12]].forEach(([de, forca]) => nota(canais.ambiente, audio.currentTime, { de, dura: 3.5, forca: forca * 0.6 }));
-}
 
 // ---------- ambiente
 const AMBIENTES = {
@@ -114,14 +110,6 @@ const AMBIENTES = {
   brasas: [['lowpass', 320, 0.3]],
 };
 let tocando = null; // {clima, ganho, fontes}
-const abafos = {}; // motivo -> quanto passa do som do ambiente, de 0 a 1
-const passa = () => Object.values(abafos).reduce((total, v) => total * v, 1);
-/** Baixa o ambiente por um motivo ("telhado", "evento"); 1 devolve. */
-export function abafar(motivo, quanto) {
-  if ((abafos[motivo] ?? 1) === quanto) return;
-  abafos[motivo] = quanto;
-  tocando?.ganho.gain.setTargetAtTime(passa(), audio.currentTime, 0.15);
-}
 /** Troca o som do clima com uma passagem de 3 segundos. Chamar de novo com o mesmo clima não faz nada. */
 export function ambientar(clima) {
   const novo = somLigado() && AMBIENTES[clima] ? clima : null;
@@ -137,7 +125,7 @@ export function ambientar(clima) {
   if (!novo) return;
   const ganho = new GainNode(audio, { gain: 0 });
   ganho.connect(canais.ambiente);
-  ganho.gain.setTargetAtTime(passa(), audio.currentTime, 1);
+  ganho.gain.setTargetAtTime(1, audio.currentTime, 1);
   const fontes = AMBIENTES[novo].map(([type, frequency, gain]) => {
     const fonte = new AudioBufferSourceNode(audio, { buffer: ruido, loop: true });
     fonte.connect(new BiquadFilterNode(audio, { type, frequency })).connect(new GainNode(audio, { gain })).connect(ganho);

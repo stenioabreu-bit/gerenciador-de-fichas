@@ -187,7 +187,6 @@ export const mudarCena = (id, mudancas) => updateDoc(doc(db, 'cenas', id), mudan
 export async function apagarCena(cena) {
   const [pecas, jogadas] = await Promise.all(['pecas', 'jogadas'].map((nome) => getDocs(collection(db, 'cenas', cena.id, nome)).catch(() => ({ docs: [] }))));
   await Promise.all([...[...pecas.docs, ...jogadas.docs].map((d) => deleteDoc(d.ref)), apagarPartes('cenas', cena)]);
-  await Promise.all([deleteDoc(doc(db, 'roteiros', cena.id)), deleteDoc(doc(db, 'cenas', cena.id, 'aovivo', 'evento'))]).catch(console.error);
   await deleteDoc(doc(db, 'cenas', cena.id));
 }
 export const lerImagemCena = (cena) => lerImagem('cenas', cena);
@@ -208,11 +207,6 @@ export const observarJogadas = (cena, avisar, falhar) =>
     return { ...jogada, dono: d.id, quando: quando.toMillis() };
   })), falhar);
 export const publicarJogada = (cena, jogada) => setDoc(doc(db, 'cenas', cena, 'jogadas', usuario.uid), { ...jogada, quando: serverTimestamp() });
-/** Eventos preparados do mapa (só o mestre lê) e o que está acontecendo agora (todos leem). Ver roteiro.js. */
-export const observarRoteiro = (cena, avisar, falhar) => onSnapshot(doc(db, 'roteiros', cena), (d) => avisar(d.data()?.eventos ?? []), falhar);
-export const salvarRoteiro = (cena, eventos) => setDoc(doc(db, 'roteiros', cena), { eventos });
-export const observarAoVivo = (cena, avisar, falhar) => onSnapshot(doc(db, 'cenas', cena, 'aovivo', 'evento'), (d) => avisar(d.data() ?? null), falhar);
-export const publicarAoVivo = (cena, evento) => setDoc(doc(db, 'cenas', cena, 'aovivo', 'evento'), evento);
 /** Apaga um pedido e devolve se ele ainda estava lá, para duas abas do mestre não resolverem o mesmo. */
 export const tomarJogada = (cena, dono, id) =>
   runTransaction(db, async (t) => {

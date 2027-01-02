@@ -261,10 +261,8 @@ export function criarJogadas({ mestre, usuario, semMovimento, mapa, mesa }) {
     if (j.dono) tentar(() => nuvem.apagarJogada(mapa.cena().id, j.dono), 'O pedido não saiu da lista.');
     atualizarTela();
   }
-  function animar(recebida) {
-    if (!nova(recebida.id) || !mapa.cena()) return;
-    // explosão fora da vista não é desenhada por cima do escuro
-    const jogada = { ...recebida, ponto: recebida.ponto && mapa.ve(recebida.ponto) ? recebida.ponto : null };
+  function animar(jogada) {
+    if (!nova(jogada.id) || !mapa.cena()) return;
     const alvo = (jogada.ponto && emPixels(jogada.ponto)) ?? jogada.impactos.map((i) => lugar(i.alvo)).find(Boolean);
     if (!alvo) return; // nada disto aparece para esta pessoa
     const de = lugar(jogada.origem);

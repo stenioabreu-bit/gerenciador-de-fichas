@@ -197,7 +197,7 @@ const DESENHOS = {
   vagalumes: piscarVagalumes,
 };
 
-/** Anima o clima no canvas, só dentro do mapa. area() devolve {x, y, largura, altura} do mapa na tela e cobertos, os telhados. */
+/** Anima o clima no canvas, só dentro do mapa. area() devolve {x, y, largura, altura} do mapa na tela. */
 export function criarClima(canvas, area) {
   const parado = matchMedia('(prefers-reduced-motion: reduce)'); // aí fica só o tom do clima no mapa
   const c = canvas.getContext('2d');
@@ -226,12 +226,6 @@ export function criarClima(canvas, area) {
     c.beginPath();
     c.rect(mapa.x, mapa.y, mapa.largura, mapa.altura);
     c.clip();
-    for (const r of mapa.cobertos ?? []) {
-      c.beginPath();
-      c.rect(mapa.x, mapa.y, mapa.largura, mapa.altura);
-      c.rect(r.x, r.y, r.largura, r.altura);
-      c.clip('evenodd');
-    }
     desenho({ c, largura, altura, dx: mapa.x, dy: mapa.y, t: (Date.now() / 1000) % 86400 });
     c.restore();
   }
