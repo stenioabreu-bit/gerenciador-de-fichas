@@ -1041,9 +1041,118 @@ summary:has(.para-chat) {
   height: 100%;
 }
 /* cor da hora e do clima sobre o mapa e a grade */
-.luz {
+.luz,
+.nevoa,
+.objetos {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* o que o personagem não vê */
+.nevoa {
+  z-index: 0;
+}
+.objetos line {
+  stroke: #ff9d8a;
+  stroke-width: calc(4px / var(--zoom));
+  stroke-linecap: round;
+}
+.objetos .janela {
+  stroke: #9be0ff;
+  stroke-dasharray: calc(8px / var(--zoom)) calc(6px / var(--zoom));
+}
+.objetos .porta {
+  stroke: var(--latao);
+  stroke-width: calc(8px / var(--zoom));
+}
+.objetos .porta.aberta {
+  stroke-opacity: 0.45;
+  stroke-dasharray: calc(4px / var(--zoom)) calc(10px / var(--zoom));
+}
+.objetos .porta {
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.objetos rect {
+  fill: rgb(147 183 255 / 0.12);
+  stroke: #93b7ff;
+  stroke-width: calc(2px / var(--zoom));
+  stroke-dasharray: calc(6px / var(--zoom)) calc(5px / var(--zoom));
+}
+.objetos .regiao rect {
+  fill: rgb(217 164 65 / 0.14);
+  stroke: var(--latao);
+}
+.objetos text {
+  fill: #fff;
+  font-family: var(--texto);
+  font-weight: 700;
+}
+.objetos .lampiao {
+  fill: #ffd479;
+  stroke: #0b1512;
+  stroke-width: calc(2px / var(--zoom));
+}
+.objetos .apagado {
+  fill: #59605d;
+}
+.objetos .nova,
+.objetos .nova rect {
+  stroke: #fff;
+}
+.clarao {
+  position: absolute;
+  inset: 0;
+  background: #dfe8ff;
+  opacity: 0;
+  pointer-events: none;
+}
+.titulo-cena {
+  position: absolute;
+  inset: auto 1rem 22%;
+  color: #fff;
+  text-align: center;
+  text-shadow: 0 2px 6px #000, 0 0 24px #000;
+  pointer-events: none;
+}
+.titulo-cena.titulo {
+  font: 700 clamp(2.25rem, 7vw, 4.5rem) / 1 var(--titulo);
+}
+.titulo-cena.legenda {
+  font-size: 1.35rem;
+  font-style: italic;
+}
+.ferramentas {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+}
+.ferramentas .secundario {
+  padding-inline: 0.25rem;
+}
+.ferramentas [aria-pressed='true'] {
+  border-color: var(--latao);
+  color: var(--latao);
+}
+.evento {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem 0;
+  border-bottom: 1.5px solid var(--linha);
+}
+.evento ol li {
+  display: grid;
+  grid-template-columns: 3.2rem minmax(0, 1fr) auto;
+  gap: 0.3rem 0.5rem;
+  align-items: center;
+  padding: 0.3rem 0;
+}
+.evento ol li > :nth-child(4) {
+  grid-column: 2;
+}
+.luz {
   mix-blend-mode: multiply;
 }
 .clima {
@@ -1335,6 +1444,188 @@ summary:has(.para-chat) {
   position: absolute;
   outline: calc(2px / var(--zoom)) solid var(--latao);
   background: rgb(217 164 65 / 0.3);
+}
+/* de onde a peça arrastada saiu */
+.fantasma {
+  position: absolute;
+  opacity: 0.35;
+  filter: grayscale(1);
+  pointer-events: none;
+}
+.destino.longe-demais {
+  outline-color: #ff9d8a;
+  background: rgb(255 157 138 / 0.3);
+}
+.destino.longe-demais span {
+  background: #ff9d8a;
+}
+.peca.no-ar .figura {
+  scale: 1.04;
+  translate: 0 calc(-4px / var(--zoom));
+}
+.peca.apontada .figura {
+  box-shadow: 0 0 0 calc(4px / var(--zoom)) var(--latao);
+}
+/* golpes, mira e rota do arrasto */
+.golpes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.palco:has(.mira:not([hidden])) :is(.peca, .plano) {
+  cursor: crosshair;
+}
+.mira.flutuante {
+  top: 3.9rem;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: max-content;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.4rem 0.5rem 0.4rem 0.9rem;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background: var(--folha);
+  font-weight: 700;
+}
+.pedidos.flutuante {
+  top: 3.9rem;
+  right: 0.75rem;
+  z-index: 7; /* acima das rolagens que passam com o chat fechado */
+  width: 21rem;
+  max-width: calc(100% - 1.5rem);
+  max-height: calc(100% - 5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.pedidos:empty {
+  display: none;
+}
+.cartao-jogada {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-left: 5px solid var(--latao);
+  border-radius: 4px;
+  background: var(--folha);
+}
+.cartao-jogada + .cartao-jogada {
+  margin-top: 0.5rem;
+}
+.cartao-jogada header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 0.5rem;
+  font-size: 1.15rem;
+}
+.cartao-jogada .dica:empty {
+  display: none;
+}
+.cartao-jogada li + li {
+  margin-top: 0.5rem;
+}
+.cartao-jogada .linha > .campo {
+  flex: 0 0 5.5rem;
+}
+.resultados {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.25rem;
+}
+.resultados button {
+  min-height: 2.25rem;
+  padding: 0 0.6rem;
+  border: 1.5px solid var(--linha);
+  border-radius: 4px;
+  background: none;
+  font-weight: 700;
+}
+.resultados [aria-pressed='true'] {
+  border-color: var(--latao);
+  background: var(--latao);
+  color: #2b0711;
+}
+.linha-acoes {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.ajustes-peca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 1rem;
+}
+.acoes-peca {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.acoes-peca .rolar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.acoes-peca [aria-pressed='true'] {
+  outline: 2px solid var(--latao);
+}
+.acoes-peca kbd {
+  color: var(--latao);
+  font: 800 0.9rem/1 var(--texto);
+}
+.acoes-peca small {
+  opacity: 0.8;
+}
+.acoes-peca select {
+  width: auto;
+  min-height: 2.5rem;
+}
+.menu-peca.flutuante {
+  z-index: 3;
+  display: grid;
+  min-width: 11rem;
+  padding: 0.3rem;
+  border: 1.5px solid var(--linha);
+  border-radius: 4px;
+  background: var(--folha);
+}
+.menu-peca button {
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  font-weight: 700;
+  text-align: left;
+}
+.menu-peca button:is(:hover, :focus-visible) {
+  background: var(--realce);
+}
+.som {
+  left: 0.75rem;
+  bottom: 0.75rem;
+  max-width: 14rem;
+  border-radius: 4px;
+  background: var(--folha);
+}
+.som > summary {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  font-weight: 700;
+}
+.som[open] {
+  padding-bottom: 0.6rem;
+}
+.som > :not(summary) {
+  margin-inline: 0.75rem;
 }
 .destino span {
   position: absolute;
@@ -2102,6 +2393,15 @@ body:has(.abrir-chat:not([hidden])) .painel {
   .mesa-tabletop:has(.painel[hidden]) .barra-peca {
     bottom: 5rem;
   }
+  /* no celular as ações correm de lado, sem cobrir o mapa */
+  .acoes-peca {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    touch-action: pan-x;
+  }
+  .acoes-peca > * {
+    flex: none;
+  }
   .abas button {
     flex: 1;
     padding: 0 0.5rem;
@@ -2115,4 +2415,88 @@ body:has(.abrir-chat:not([hidden])) .painel {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* ---------- bestiário */
+.monstros li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-top: 1.5px solid var(--linha);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 3.75rem;
+}
+.monstro {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  min-height: 3.75rem;
+  padding: 0.25rem;
+  border: 0;
+  background: none;
+  line-height: 1.2;
+  text-align: left;
+}
+.monstro:hover {
+  background: var(--realce);
+}
+.monstro :is(img, .sem-arte) {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  background: var(--realce);
+  font: 700 1.5rem/1 var(--titulo);
+}
+.monstro small {
+  display: block;
+  color: var(--tinta-clara);
+}
+.enviar-bestiario {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+.ficha-monstro > p {
+  line-height: 1.4;
+}
+.ficha-monstro p .rolar {
+  display: block;
+  margin-top: 0.35rem;
+}
+.ficha-monstro h4 {
+  margin-top: 1.25rem;
+  color: var(--latao);
+}
+.dados-monstro div {
+  padding: 0.15rem 0;
+}
+.dados-monstro :is(dt, dd) {
+  display: inline;
+}
+.dados-monstro dt {
+  margin-right: 0.4rem;
+  font-weight: 700;
+}
+.atributos-monstro {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.6rem 0.4rem;
+}
+.atributos-monstro > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+}
+.atributos-monstro span {
+  grid-column: 1 / -1;
+  font-weight: 700;
+}
+.atributos-monstro .rolar {
+  min-height: 2.25rem;
+  padding: 0 0.15rem;
 }

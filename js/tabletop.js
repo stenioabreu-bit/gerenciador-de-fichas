@@ -1,13 +1,20 @@
 // Tabletop: o mestre põe um mapa na mesa e todos veem as peças se moverem ao vivo.
-import { CLIMAS, MEIO_DIA, ateHora, brilhoDosTokens, corDoCeu, corDoMapa, criarClima, formatarHora, horaCerta, lerHora } from './ambiente.js';
+import { CENARIOS, CLIMAS, MEIO_DIA, ateHora, brilhoDosTokens, corDoCeu, corDoMapa, criarClima, formatarHora, horaCerta, lerHora, lerQualidade, mudarQualidade } from './ambiente.js';
+import { criarCenario, semFlashes } from './cenario.js';
 import { emCombate, lerPv, naOrdem, novoPv, passarVez } from './combate.js';
 import { desenharAura } from './aura.js';
 import { EFEITOS, desenhosDe, efeitosDe, iconeEfeito } from './efeitos.js';
 import { ajustarTamanho, casaLivre, distancia, encaixar, gradeInicial, iniciais, limitar, nomeLivre } from './grade.js';
 import { prepararMapa } from './imagem.js';
+import { acoesDoMonstro, salvaguardaDoMonstro } from './bestiario.js';
+import { criarJogadas } from './jogadas.js';
 import * as nuvem from './nuvem.js';
+import { criarBestiario } from './painel-bestiario.js';
+import { ATRIBUTOS, modificador } from './regras.js';
+import { CANAIS, abafar, ambientar, desligarSom, ligarSom, mudarVolume, somLigado, tocarClique, volumeDe } from './som.js';
 import { abrirCriador } from './token.js';
 import { atualizarTela, aviso, bloco, campo, h, tentar, vivo } from './tela.js';
+import { noRetangulo } from './visao.js';
 
 const LINHAS = [['claras', 'Claras'], ['escuras', 'Escuras'], ['nenhuma', 'Escondidas']];
 const SETAS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -18,10 +25,11 @@ const decimal = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
 
 /**
  * fichas() devolve [{id, nome, dono, donoNome}] das que a pessoa pode abrir. abrirFicha(id), publicarVida(id),
- * mudarPv(id, mudanca) e rolarIniciativa(peca, secreta) ficam com quem conhece as fichas.
+ * mudarPv(id, mudanca), rolarIniciativa(peca, secreta, modificador), acoesDe(peca), rolarAcao(peca, acao), defesaDe(id),
+ * salvaguardaDe(id, atributo), deslocamentoDe(id) e rolarTeste(nome, bonus, opcoes) ficam com quem conhece as fichas.
  * Devolve {tela, fechar, rolarPelaFicha}.
  */
-export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVida, mudarPv, rolarIniciativa }) {
+export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVida, mudarPv, rolarIniciativa, acoesDe: acoesDaFichaDe, rolarAcao, defesaDe, salvaguardaDe, deslocamentoDe, rolarTeste }) {
   const falhou = (erro) => tentar(() => Promise.reject(erro), 'O tabletop não carregou.');
   let cenas = null; // o jogador só tem a que está na mesa
   let naMesa; // id do mapa que os jogadores veem; undefined enquanto carrega
@@ -58,8 +66,8 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
   function ver(id) {
     if (fechado || id === vendo) return;
     gravarAjustes();
-    arrasto = null;
-    destino.hidden = true;
+    largarArrasto();
+    menu.hidden = true;
     pararCena.forEach((f) => f());
     pararCena = [];
     vendo = id;
@@ -67,7 +75,8 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
     escolhida = null;
     if (!mestre) cenas = id ? null : [];
     if (id) {
-      pararCena.push(nuvem.observarPecas(id, (lista) => { pecas = lista; lerVidas(); atualizarTela(); }, falhou));
+      pararCena.push(jogadas.acompanhar(id), cenario.acompanhar(id));
+      pararCena.push(nuvem.observarPecas(id, (lista) => { pecas = lista; lerVidas(); atualizarTela(); cenario.vigiar(); }, falhou));
       if (!mestre) pararCena.push(nuvem.observarCena(id, (c) => { cenas = c ? [c] : []; atualizarTela(); }, falhou));
     }
     atualizarTela();
@@ -156,11 +165,12 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
   let enquadrada = null;
   const imagem = h('img', { alt: '', draggable: false });
   const linhas = h('div', { class: 'linhas-grade' });
-  const luz = h('div', { class: 'luz' });
   const destino = h('div', { class: 'destino', hidden: true }, h('span', {}));
   const camada = h('div', { class: 'pecas' });
   const puxador = h('span', { class: 'puxador', title: 'Puxe para mudar o tamanho' }); // fica na peça escolhida
-  const plano = h('div', { class: 'plano' }, imagem, linhas, luz, destino, camada);
+  const fantasma = h('div', { class: 'fantasma', hidden: true }); // silhueta de onde a peça arrastada saiu
+  const menu = h('div', { class: 'menu-peca flutuante', role: 'menu', hidden: true });
+  const plano = h('div', { class: 'plano' }, imagem, linhas, destino, fantasma, camada);
   const palco = h('div', { class: 'palco', 'aria-label': 'Mapa' }, plano);
 
   function aplicarCamera() {
@@ -171,6 +181,7 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
     plano.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
     plano.style.setProperty('--zoom', camera.zoom);
     plano.classList.toggle('longe', c.grade.tamanho * camera.zoom < 24);
+    jogadas.pedirQuadro();
   }
   function aproximar(fator, x = palco.clientWidth / 2, y = palco.clientHeight / 2) {
     const novo = limitar(camera.zoom * fator, 0.03, 8);
@@ -200,7 +211,7 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
 
   // ---------- hora e clima
   const telaClima = h('canvas', { class: 'clima', 'aria-hidden': 'true' });
-  const mudarClima = criarClima(telaClima, () => ({ x: camera.x, y: camera.y, largura: cena().largura * camera.zoom, altura: cena().altura * camera.zoom }));
+  const mudarClima = criarClima(telaClima, () => ({ x: camera.x, y: camera.y, largura: cena().largura * camera.zoom, altura: cena().altura * camera.zoom, cobertos: cenario.telhados().map((r) => { const { x, y } = emPixels(r); const lado = cena().grade.tamanho * camera.zoom; return { x: camera.x + x * camera.zoom, y: camera.y + y * camera.zoom, largura: r.l * lado, altura: r.a * lado }; }) }));
   const astros = h('span', { class: 'astros' });
   const ceu = h('span', { class: 'ceu', 'aria-hidden': 'true' }, astros);
   const horario = h('b', {});
@@ -210,8 +221,8 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
 
   function pintarHora() {
     const c = cena();
-    const cor = corDoMapa(c?.luz === false ? null : horaVista, c?.clima);
-    luz.style.background = `rgb(${cor})`;
+    const cor = corDoMapa(c?.luz === false ? null : horaVista, cenario.climaVisto());
+    cenario.pintarLuz(cor);
     camada.style.setProperty('--brilho', brilhoDosTokens(cor));
     ceu.style.background = `rgb(${corDoCeu(horaVista)})`;
     astros.style.transform = `rotate(${horaVista / 4 - 180}deg)`; // ao meio-dia o sol está no alto; à meia-noite, a lua
@@ -219,20 +230,24 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
   }
   function andarHora(agora) {
     if (!passagem || fechado) return;
-    const parte = limitar((agora - passagem.inicio) / 1600, 0, 1);
+    const parte = limitar((agora - passagem.inicio) / passagem.dura, 0, 1);
     horaVista = parte === 1 ? passagem.ate : horaCerta(passagem.de + passagem.falta * (1 - (1 - parte) ** 3));
     if (parte === 1) passagem = null;
     pintarHora();
     if (passagem) requestAnimationFrame(andarHora);
   }
   function desenharHora() {
-    if (semMovimento.matches) horaVista = hora;
-    else if ((passagem?.ate ?? horaVista) !== hora) {
+    const ate = cenario.horaVista() ?? hora;
+    if (semMovimento.matches) horaVista = ate;
+    else if ((passagem?.ate ?? horaVista) !== ate) {
       if (!passagem) requestAnimationFrame(andarHora);
-      passagem = { de: horaVista, falta: ateHora(horaVista, hora), ate: hora, inicio: performance.now() };
+      const falta = ateHora(horaVista, ate);
+      passagem = { de: horaVista, falta, ate, inicio: performance.now(), dura: Math.abs(falta) > 90 ? 4000 : 1600 };
     }
     pintarHora();
-    mudarClima(cena()?.clima);
+    mudarClima(cenario.climaVisto());
+    ambientar(cenario.climaVisto());
+    if (cena()) abafar('telhado', cenario.telhados().some((r) => noRetangulo(emCasas(ouvido()), r)) ? 0.35 : 1);
   }
   function mudarHora(nova) {
     hora = horaCerta(nova);
@@ -254,6 +269,7 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       h('summary', { 'aria-label': 'Hora e clima' }, mostrador),
       h('div', { class: 'passar' }, PASSOS.map(([minutos, nome]) => h('button', { type: 'button', onclick: () => mudarHora(hora + minutos) }, nome))),
       h('div', { class: 'linha' }, campo({ rotulo: 'Hora', maxLength: 5, autocomplete: 'off', aoSair: true, ler: () => formatarHora(hora), gravar: digitar }), campo({ rotulo: 'Clima deste mapa', tipo: 'select', opcoes: [['', 'Tempo aberto'], ...Object.entries(CLIMAS).map(([id, { nome }]) => [id, nome])], ler: () => cena()?.clima ?? '', gravar: (clima) => ajustar({ clima }) })),
+      campo({ rotulo: 'Cenário pronto', tipo: 'select', opcoes: [['', 'Escolher hora e clima'], ...Object.entries(CENARIOS).map(([id, [nome]]) => [id, nome])], ler: () => '', gravar: (id) => { if (!id) return; const [, minutos, clima] = CENARIOS[id]; ajustar({ clima }); mudarHora(minutos); } }),
       campo({ rotulo: 'A luz deste mapa segue a hora', tipo: 'checkbox', ler: () => cena()?.luz !== false, gravar: (sim) => ajustar({ luz: sim }) }),
     );
   }
@@ -314,8 +330,79 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
     camada.append(el);
     return { el, figura, nome, pv, efeitos, aura };
   }
+  const emCasas = ({ x, y }) => { const { grade } = cena(); return { x: (x - grade.x) / grade.tamanho, y: (y - grade.y) / grade.tamanho }; };
+  // ---------- luz, paredes e eventos (ver cenario.js)
+  const cenario = criarCenario({ mestre, usuario, semMovimento, cena, pecas: () => pecas, podeMover, ajustar, mudarHora, mudarPeca: (p, mudancas) => mudarPeca(p, mudancas) });
+  linhas.after(cenario.luz, cenario.desenho, cenario.nevoa);
+  /** Peças que a pessoa vê: com a visão ligada, o jogador só tem as que o personagem dele enxerga. */
+  const aVista = () => (cena() ? pecas.filter(cenario.veem) : []);
+
+  // ---------- ações no mapa (ver jogadas.js)
+  const centroDe = (p) => {
+    const lado = cena().grade.tamanho;
+    const { x, y } = emPixels(casaDe(p));
+    return { x: x + (p.tamanho * lado) / 2, y: y + (p.tamanho * lado) / 2, d: p.tamanho * lado };
+  };
+  /** De onde a pessoa escuta: o personagem dela ou, sem um, o centro da tela. */
+  const ouvido = () => {
+    const minha = peca(escolhida) ?? (!mestre && pecas.find(podeMover));
+    return minha ? centroDe(minha) : noMapa({ x: palco.clientWidth / 2, y: palco.clientHeight / 2 });
+  };
+  // ---------- bestiário
+  const bestiario = mestre ? criarBestiario({
+    imagemDe,
+    tokens: () => tokens,
+    invocar: (m, token, ponto) => colocar(token, ponto, { monstro: m.id, pv: m.pv, pvMaximo: m.pv, tamanho: m.tamanho, dono: usuario.uid }),
+    usar: (p, acao) => jogadas.mirar(p, acao),
+    rolar: (p, nome, bonus) => rolarTeste(nome, bonus, { quem: p.nome, secreta: p.oculta }),
+    escolhido: () => peca(escolhida),
+    alternarOculto: () => campo({ rotulo: 'Pôr escondido dos jogadores', tipo: 'checkbox', ler: () => entrarOculta, gravar: (v) => (entrarOculta = v) }),
+  }) : null;
+  const monstroDe = (p) => bestiario?.monstro(p?.monstro);
+  const acoesDe = (p) => { const m = monstroDe(p); return m ? acoesDoMonstro(m) : acoesDaFichaDe(p); };
+  /** Rola a resistência de uma peça. A do monstro só o mestre vê. Devolve o total ou null se não há números para ela. */
+  function resistir(p, atributo) {
+    const m = monstroDe(p);
+    const bonus = m ? salvaguardaDoMonstro(m, atributo) : p.ficha ? salvaguardaDe(p.ficha, atributo) : undefined;
+    return Number.isFinite(bonus) ? rolarTeste(`Resistência de ${ATRIBUTOS[atributo]}`, bonus, { quem: p.nome, secreta: Boolean(m) || p.oculta }) : null;
+  }
+
+  const jogadas = criarJogadas({
+    mestre,
+    usuario,
+    semMovimento,
+    mapa: {
+      cena,
+      pecas: aVista,
+      ve: cenario.veemPonto,
+      camera,
+      centro: centroDe,
+      figura: (id) => nos.get(id)?.figura,
+      ouvido,
+    },
+    mesa: {
+      acoesDe,
+      rolarAcao,
+      defesaDe: (p) => (p.ficha ? defesaDe(p.ficha) : p.ca ?? monstroDe(p)?.ca),
+      resistir,
+      vidaDe: (p) => vidaDe(p),
+      vidaPublica: (p) => Boolean(vidas?.[p.ficha]?.deJogador),
+      aplicarPv: (p, quanto) => {
+        if (p.ficha) return temFicha(p) && mudarPv(p.ficha, { quanto });
+        const novos = p.pvMaximo && novoPv(p, { quanto });
+        if (!novos) return;
+        // monstro com 0 PV já fica como morto
+        const outros = (p.efeitos ?? []).filter((e) => e !== 'morto');
+        mudarPeca(p, { ...novos, ...(p.monstro && (novos.pv === 0 || p.pv === 0) && { efeitos: novos.pv === 0 ? [...outros, 'morto'] : outros }) });
+      },
+    },
+  });
+
   function desenharPecas() {
-    const lista = cena() ? pecas : [];
+    cenario.calcularVisao();
+    cenario.desenharObjetos();
+    jogadas.processar(); // um pedido pode ter chegado antes das fichas
+    const lista = aVista();
     if (!escolhida) puxador.remove();
     for (const [id, { el }] of nos) {
       if (lista.some((p) => p.id === id)) continue;
@@ -365,6 +452,11 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
   };
   const abrirFichaDe = (p) => {
     if (p.ficha) abrirFicha(p.ficha);
+    else if (monstroDe(p)) {
+      bestiario.abrir(p.monstro);
+      painel = 'bestiario';
+      atualizarTela();
+    }
     else if (podeMover(p)) aviso('Este token não está ligado a uma ficha. Escolha a ficha na barra dele.');
   };
   /** O token da coleção também fica ligado, para entrar assim nos próximos mapas. */
@@ -399,11 +491,17 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
     atualizarTela();
   };
   function mover(p, alvo) {
+    const casas = [casaDe(p), ...(arrastadas ?? []), { ...casaDe(p), ...alvo }];
+    if (alvo.x !== undefined && !cenario.caminhoLivre(casas.map((c) => meioDaCasa(c, p)))) return aviso('Há uma parede no caminho.');
     if (Object.keys(alvo).some((k) => alvo[k] !== p[k])) mudarPeca(p, alvo);
   }
+  let arrastadas = null; // curvas do arrasto que está terminando
+  const meioDaCasa = ({ x, y }, { tamanho }) => ({ x: x + tamanho / 2, y: y + tamanho / 2 });
   function tecla(e, p) {
-    if (e.key === 'Enter' || e.key === ' ') escolher(p.id);
-    else if (e.key === 'Escape') escolher(null);
+    if (e.key === 'Enter' || e.key === ' ') {
+      if (jogadas.mirando()) jogadas.confirmar(centroDe(p), p.id);
+      else escolher(p.id);
+    }
     else if (!podeMover(p)) return;
     else if (e.key === 'Delete') tirar(p);
     else if (/^[+=-]$/.test(e.key)) {
@@ -417,25 +515,29 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
     } else return;
     e.preventDefault();
   }
+  let entrando = []; // peças a caminho do banco: a próxima já conta com elas
   /** ponto é uma posição do palco; sem ele, a peça entra no centro do que está à vista. */
-  function colocar(token, ponto = { x: palco.clientWidth / 2, y: palco.clientHeight / 2 }) {
+  function colocar(token, ponto = { x: palco.clientWidth / 2, y: palco.clientHeight / 2 }, doMonstro = null) {
     const c = cena();
     if (!c) return aviso(mestre ? 'Envie um mapa antes de pôr tokens.' : 'O mestre ainda não pôs um mapa na mesa.');
     const { x, y } = noMapa(ponto);
     // outra cópia do mesmo token entra com o tamanho e o total de PV das que já estão no mapa
-    const { tamanho, pvMaximo } = pecas.find((p) => p.token === token.id) ?? token;
+    const { tamanho, pvMaximo } = doMonstro ?? pecas.find((p) => p.token === token.id) ?? token;
     const meia = (tamanho * c.grade.tamanho) / 2;
-    const casa = casaLivre(c, pecas, encaixar(c, x - meia, y - meia, tamanho), tamanho);
+    const todas = [...pecas, ...entrando];
+    const casa = casaLivre(c, todas, encaixar(c, x - meia, y - meia, tamanho), tamanho);
     const dona = fichas().find((f) => f.id === token.ficha);
     if (dona) publicarVida(dona.id);
-    const nova = { ...casa, token: token.id, dono: dona?.dono ?? token.dono, ...(dona && { ficha: dona.id }), ...(pvMaximo && { pv: pvMaximo, pvMaximo }), nome: nomeLivre(token.nome, pecas.map((p) => p.nome)), tamanho, oculta: entrarOculta };
-    tentar(() => nuvem.criarPeca(c.id, nova), 'A peça não entrou no mapa.');
+    const nova = { ...casa, token: token.id, dono: dona?.dono ?? token.dono, ...(dona && { ficha: dona.id }), ...(pvMaximo && { pv: pvMaximo, pvMaximo }), nome: nomeLivre(token.nome, todas.map((p) => p.nome)), tamanho, oculta: entrarOculta, ...doMonstro };
+    entrando.push(nova);
+    setTimeout(() => (entrando = entrando.filter((p) => p !== nova)), 1500);
+    return tentar(() => nuvem.criarPeca(c.id, nova), 'A peça não entrou no mapa.');
   }
 
   // ---------- combate
   // a iniciativa fica em cada peça; a rodada e a vez, no mapa
   const combate = () => cena()?.combate ?? null;
-  const ordem = () => naOrdem(pecas);
+  const ordem = () => naOrdem(aVista());
   function mudarCombate(novo) {
     const alvo = cena();
     alvo.combate = novo;
@@ -458,7 +560,7 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
     mudarCombate(null);
     ordem().forEach((p) => mudarPeca(p, { iniciativa: null }));
   }
-  const rolarPor = (p, secreta) => mudarPeca(p, { iniciativa: rolarIniciativa(p, secreta) });
+  const rolarPor = (p, secreta) => { const m = monstroDe(p); mudarPeca(p, { iniciativa: rolarIniciativa(p, secreta, m ? modificador(m.atributos.dex) : 0) }); };
   /** Iniciativa clicada na ficha: vale para a peça ligada a ela. Devolve se havia uma. */
   function rolarPelaFicha(id) {
     const ligadas = pecas.filter((p) => p.ficha === id && podeMover(p));
@@ -500,25 +602,76 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
   }
   const textoTurno = () => {
     if (!combate()) return '';
-    const p = peca(combate().vez);
-    // o jogador não recebe as peças ocultas
+    const p = aVista().find((x) => x.id === combate().vez);
+    // o jogador não recebe as peças ocultas nem vê as que estão atrás de uma parede
     return `Rodada ${combate().rodada}${p || !mestre ? `: vez de ${p?.nome ?? 'alguém do mestre'}` : ''}`;
   };
+
+  // ---------- menu da peça e atalhos
+  function abrirMenu(e) {
+    const p = peca(e.target.closest('.peca')?.dataset.id);
+    if (e.target.closest('.flutuante')) return;
+    e.preventDefault();
+    if (jogadas.cancelar() || !p || !podeMover(p)) return;
+    largarArrasto();
+    escolher(p.id);
+    const fazer = (acao) => () => { menu.hidden = true; if (peca(p.id)) acao(peca(p.id)); };
+    const itens = [...acoesDe(p).slice(0, 4).map((a) => [a.nome, (atual) => jogadas.mirar(atual, a)]), (p.ficha || monstroDe(p)) && ['Abrir ficha', abrirFichaDe], ['Centralizar', mostrarNoMapa]].filter(Boolean);
+    menu.replaceChildren(...itens.map(([nome, acao]) => h('button', { type: 'button', role: 'menuitem', onclick: fazer(acao) }, nome)));
+    menu.hidden = false;
+    // pelo teclado o evento não traz posição: abre ao lado da peça
+    const { x, y } = centroDe(p);
+    const ponto = e.clientX || e.clientY ? noPalco(e) : { x: camera.x + x * camera.zoom, y: camera.y + y * camera.zoom };
+    menu.style.left = `${limitar(ponto.x, 0, palco.clientWidth - menu.offsetWidth)}px`;
+    menu.style.top = `${limitar(ponto.y, 0, palco.clientHeight - menu.offsetHeight)}px`;
+    menu.firstChild.focus({ preventScroll: true });
+  }
+  /** Escape desfaz uma coisa por vez: menu, mira, arrasto e, por fim, a seleção. */
+  function atalho(e) {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !cena()) return;
+    if (e.target.closest?.('input, textarea, select, dialog, .ficha-por-cima, [contenteditable]')) return;
+    if (e.key === 'Escape') {
+      if (!menu.hidden) {
+        menu.hidden = true;
+        nos.get(escolhida)?.el.focus({ preventScroll: true });
+      } else if (jogadas.cancelar() || cenario.largarFerramenta()) return;
+      else if (arrasto?.moveu) largarArrasto();
+      else if (escolhida) escolher(null);
+    } else if (e.key === 'Shift' && arrasto?.alvo && !arrasto.tamanho && !e.repeat) {
+      arrasto.curvas.push(arrasto.alvo);
+      mostrarCaminho();
+    } else if (/^[1-9]$/.test(e.key) && peca(escolhida)) {
+      const acao = acoesDe(peca(escolhida))[e.key - 1];
+      if (acao) jogadas.mirar(peca(escolhida), acao);
+    } else if (!menu.hidden && SETAS[e.key]?.[1]) {
+      const itens = [...menu.children];
+      itens.at((itens.indexOf(document.activeElement) + SETAS[e.key][1]) % itens.length).focus();
+      e.preventDefault();
+    }
+  }
+  addEventListener('keydown', atalho);
 
   // ---------- arrastar e redimensionar peças, mover o mapa e pinça
   // arrasto: {inicio, moveu, tocada, peca, alvo}; tocada é o id da peça sob o dedo, mesmo que não seja da pessoa; com "tamanho" (o inicial), a peça muda de tamanho em vez de lugar
   const dedos = new Map();
   let arrasto = null;
+  palco.addEventListener('contextmenu', abrirMenu);
   palco.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest('.menu-peca')) menu.hidden = true;
     if (!cena() || e.button > 1 || e.target.closest('.flutuante')) return;
     if (arrasto?.pausa) concluir(true);
     palco.setPointerCapture(e.pointerId);
     const p = peca(e.target.closest('.peca')?.dataset.id);
     dedos.set(e.pointerId, { ...noPalco(e), peca: p?.id });
     if (dedos.size === 1) {
-      arrasto = { inicio: noPalco(e), moveu: false, tocada: e.button === 0 ? p?.id : null, peca: e.button === 0 && p && podeMover(p) ? p : null };
+      arrasto = { inicio: noPalco(e), moveu: false, tocada: e.button === 0 ? p?.id : null, peca: e.button === 0 && p && podeMover(p) && !jogadas.mirando() ? p : null, curvas: [] };
       if (arrasto.peca && e.target === puxador) arrasto.tamanho = p.tamanho;
+      if (e.button === 0 && cenario.ferramenta()) {
+        arrasto = { ferramenta: true, moveu: true };
+        cenario.levar(emCasas(noMapa(noPalco(e))));
+      } else if (mestre && e.button === 0 && !jogadas.mirando()) arrasto.porta = e.target.closest('.porta')?.dataset.id;
     } else {
+      if (arrasto?.ferramenta) cenario.terminar(false);
       // o segundo dedo começa uma pinça: na peça escolhida muda o tamanho dela, fora dela aproxima o mapa
       const [a, b] = dedos.values();
       const alvo = dedos.size === 2 && [a, b].some((d) => d.peca && d.peca === escolhida) && peca(escolhida);
@@ -529,8 +682,9 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
   });
   palco.addEventListener('pointermove', (e) => {
     const antes = dedos.get(e.pointerId);
-    if (!antes) return;
     const agora = noPalco(e);
+    if (jogadas.mirando() && dedos.size < 2) jogadas.apontar(noMapa(agora), document.elementFromPoint(e.clientX, e.clientY)?.closest('.peca')?.dataset.id);
+    if (!antes) return;
     if (dedos.size === 2) {
       const [, outro] = [...dedos].find(([id]) => id !== e.pointerId);
       const abertura = (d) => Math.hypot(d.x - outro.x, d.y - outro.y) || 1;
@@ -540,7 +694,8 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
         camera.y += (agora.y - antes.y) / 2;
         aproximar(abertura(agora) / abertura(antes), (agora.x + outro.x) / 2, (agora.y + outro.y) / 2);
       }
-    } else if (arrasto) {
+    } else if (arrasto?.ferramenta) cenario.levar(emCasas(noMapa(agora)));
+    else if (arrasto) {
       const { inicio, peca: p } = arrasto;
       if (!arrasto.moveu && Math.hypot(agora.x - inicio.x, agora.y - inicio.y) < 5) return;
       arrasto.moveu = true;
@@ -561,13 +716,42 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
     const origem = casaDe(p);
     const x = emPixels(origem).x + dx;
     const y = emPixels(origem).y + dy;
+    if (fantasma.hidden) {
+      fantasma.replaceChildren(nos.get(p.id).figura.cloneNode(true));
+      fantasma.hidden = false;
+      situar(fantasma, p);
+    }
     el.classList.add('no-ar');
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
     arrasto.alvo = encaixar(cena(), x, y, p.tamanho);
     destino.hidden = false;
     situar(destino, { ...arrasto.alvo, tamanho: p.tamanho });
-    destino.firstChild.textContent = `${decimal(distancia(origem, arrasto.alvo))} m`;
+    mostrarCaminho();
+  }
+  /** Rota e distância do arrasto; Shift marca uma curva. Passar do deslocamento só muda a cor: quem manda é a mesa. */
+  function mostrarCaminho() {
+    const { peca: p, curvas, alvo } = arrasto;
+    const casas = [casaDe(p), ...curvas, alvo];
+    const total = casas.slice(1).reduce((soma, casa, i) => soma + distancia(casas[i], casa), 0);
+    const limite = p.ficha ? deslocamentoDe(p.ficha) : monstroDe(p)?.deslocamento;
+    destino.classList.toggle('longe-demais', Boolean(limite) && total > limite);
+    const livre = cenario.caminhoLivre(casas.map((c) => meioDaCasa(c, p)));
+    if (!livre) destino.classList.add('longe-demais');
+    destino.firstChild.textContent = livre ? `${decimal(total)} m${limite ? ` de ${decimal(limite)} m` : ''}` : 'Parede no caminho';
+    jogadas.tracarRota(casas.map((casa) => centroDe({ ...casa, tamanho: p.tamanho })));
+  }
+  /** Desiste do arrasto: a peça volta para onde estava e nada é gravado. */
+  function largarArrasto() {
+    clearTimeout(arrasto?.pausa);
+    arrasto = null;
+    limparArrasto();
+    desenharPecas();
+  }
+  function limparArrasto() {
+    destino.hidden = fantasma.hidden = true;
+    destino.classList.remove('longe-demais');
+    jogadas.tracarRota(null);
   }
   /** Mostra a peça do arrasto no tamanho pedido, em casas. Cresce a partir do canto de cima ou do centro. */
   function redimensionar(pedido, doCentro = false) {
@@ -591,10 +775,17 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
   function concluir(vale) {
     const fim = arrasto;
     arrasto = null;
-    destino.hidden = true;
+    limparArrasto();
     clearTimeout(fim?.pausa);
     const p = peca(fim?.peca?.id); // a peça pode ter mudado ou saído do mapa durante o arrasto
-    if (p && fim.alvo && vale) mover(p, fim.alvo);
+    if (fim?.ferramenta) cenario.terminar(vale);
+    else if (fim?.porta && !fim.moveu) cenario.abrirPorta(fim.porta);
+    else if (p && fim.alvo && vale) {
+      arrastadas = fim.curvas;
+      mover(p, fim.alvo);
+      arrastadas = null;
+    }
+    else if (fim && !fim.moveu && jogadas.mirando()) vale && jogadas.confirmar(noMapa(fim.inicio), fim.tocada);
     else if (fim && !fim.moveu) tocar(fim.tocada);
     desenharPecas();
   }
@@ -604,6 +795,7 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
   };
   palco.addEventListener('pointerup', soltar);
   palco.addEventListener('pointercancel', soltar);
+  palco.addEventListener('lostpointercapture', soltar);
   palco.addEventListener('wheel', (e) => {
     if (!cena() || e.target.closest('.escolher-efeitos')) return;
     e.preventDefault();
@@ -620,8 +812,13 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
     }
     aproximar(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), x, y);
   }, { passive: false });
-  palco.addEventListener('dragover', (e) => e.dataTransfer.types.includes('text/token') && e.preventDefault());
+  palco.addEventListener('dragover', (e) => ['text/token', 'text/monstro'].some((t) => e.dataTransfer.types.includes(t)) && e.preventDefault());
   palco.addEventListener('drop', (e) => {
+    const monstro = e.dataTransfer.getData('text/monstro');
+    if (monstro && bestiario) {
+      e.preventDefault();
+      return bestiario.soltar(monstro, noPalco(e));
+    }
     const token = tokens?.find((t) => t.id === e.dataTransfer.getData('text/token'));
     if (!token) return;
     e.preventDefault();
@@ -682,6 +879,8 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       h('button', { type: 'button', class: 'rolar iniciativa', 'aria-expanded': () => String(painel === 'combate'), onclick: alternarPainel('combate') }, espadas(), 'Iniciativa'),
       h('strong', { class: 'turno', role: 'status' }, textoTurno),
       h('button', { type: 'button', class: 'secundario', 'aria-expanded': () => String(painel === 'tokens'), onclick: alternarPainel('tokens') }, mestre ? 'Tokens e grade' : 'Tokens'),
+      mestre && h('button', { type: 'button', class: 'secundario', 'aria-expanded': () => String(painel === 'bestiario'), onclick: alternarPainel('bestiario') }, 'Bestiário'),
+      mestre && h('button', { type: 'button', class: 'secundario', hidden: () => !cena(), 'aria-expanded': () => String(painel === 'cenario'), onclick: alternarPainel('cenario') }, 'Cenário e eventos'),
     );
 
   const zoom = () =>
@@ -693,11 +892,30 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       h('button', { type: 'button', onclick: enquadrar }, 'Ver tudo'),
     );
 
+  const som = () =>
+    h(
+      'details',
+      { class: 'som flutuante', hidden: () => !cena() },
+      h('summary', {}, () => (somLigado() ? 'Som e efeitos' : 'Som desligado')),
+      h('button', { type: 'button', class: 'secundario', onclick: async () => {
+        await tentar(() => (somLigado() ? desligarSom() : ligarSom()), 'O som não ligou.');
+        tocarClique();
+        atualizarTela();
+      } }, () => (somLigado() ? 'Desligar som' : 'Ativar som')),
+      Object.entries(CANAIS).map(([canal, rotulo]) => campo({ rotulo, tipo: 'range', min: 0, max: 1, step: 0.05, ler: () => volumeDe(canal), gravar: (v) => mudarVolume(canal, v) })),
+      campo({ rotulo: 'Clarões e relâmpagos', tipo: 'checkbox', ler: () => !semFlashes(), gravar: (sim) => localStorage.setItem('flashes', sim ? 'sim' : 'nao') }),
+      campo({ rotulo: 'Clima', tipo: 'select', opcoes: [['alta', 'Completo'], ['baixa', 'Leve, para aparelho lento']], ler: lerQualidade, gravar: mudarQualidade }),
+    );
+
+  /** Ações da peça escolhida. Redesenha quando a ficha dela muda. */
+  const barraAcoes = () =>
+    bloco(() => { const p = peca(escolhida); return p ? [p.id, p.nome, acoesDe(p)] : null; }, () => { const p = peca(escolhida); return p && jogadas.botoes(p); }, { class: 'linha-acoes' });
+
   const barraPeca = () =>
     bloco(
       () => {
         const p = peca(escolhida);
-        return p ? [p.id, p.nome, p.dono, p.oculta, p.ficha, fichas()] : null;
+        return p ? [p.id, p.nome, p.dono, p.oculta, p.ficha, Boolean(monstroDe(p)), fichas()] : null;
       },
       () => {
         const p = peca(escolhida);
@@ -712,7 +930,8 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
           h('label', { class: 'campo' }, h('span', {}, 'Nome'), h('input', { value: p.nome, maxLength: 60, onchange: (e) => mudar({ nome: e.target.value.trim() || p.nome }) })),
           mestre && campo({ rotulo: 'Quem move', tipo: 'select', opcoes: [...donos], ler: () => p.dono, gravar: (dono) => mudar({ dono }) }),
           mestre && campo({ rotulo: 'Oculta', tipo: 'checkbox', ler: () => p.oculta, gravar: (oculta) => mudar({ oculta }) }),
-          ligaveis.size > 1 && campo({ rotulo: 'Ficha', tipo: 'select', opcoes: [...ligaveis], ler: () => p.ficha ?? '', gravar: (id) => ligarFicha(peca(p.id), id) }),
+          mestre && !p.ficha && !p.monstro && campo({ rotulo: 'CA', tipo: 'number', min: 0, max: 40, title: 'Com a CA, os ataques se resolvem sozinhos', aoSair: true, ler: () => peca(p.id)?.ca, gravar: (v) => mudar({ ca: v === '' ? null : Number(v) }) }),
+          !p.monstro && ligaveis.size > 1 && campo({ rotulo: 'Ficha', tipo: 'select', opcoes: [...ligaveis], ler: () => p.ficha ?? '', gravar: (id) => ligarFicha(peca(p.id), id) }),
           h(
             'details',
             { class: 'escolher-efeitos' },
@@ -720,11 +939,12 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
             h('div', {}, Object.entries(EFEITOS).map(([id, [nome]]) =>
               campo({ rotulo: [iconeEfeito(id), nome], tipo: 'checkbox', ler: () => peca(p.id)?.efeitos?.includes(id), gravar: (sim) => { const outros = (peca(p.id).efeitos ?? []).filter((x) => x !== id); mudar({ efeitos: sim ? [...outros, id] : outros }); } }))),
           ),
+          monstroDe(p) && h('button', { type: 'button', class: 'secundario', onclick: () => abrirFichaDe(p) }, 'Abrir ficha'),
           podeAbrir && h('button', { type: 'button', class: 'secundario', onclick: () => abrirFicha(p.ficha) }, 'Abrir ficha'),
           h('button', { type: 'button', class: 'secundario', onclick: () => tirar(p) }, 'Tirar do mapa'),
         ];
       },
-      { class: 'barra-peca flutuante' },
+      { class: 'ajustes-peca' },
     );
 
   const retrato = (p) => {
@@ -738,7 +958,7 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       efeitos.title = nomes;
       efeitos.replaceChildren(...atuais.map(([id]) => iconeEfeito(id)));
     });
-    return h('button', { type: 'button', class: 'retrato', title: 'Mostrar no mapa; dois cliques abrem a ficha', onclick: () => mostrarNoMapa(peca(p.id)) }, figura, h('span', {}, p.nome, p.oculta && h('small', {}, ' oculta'), efeitos));
+    return h('button', { type: 'button', class: 'retrato', title: 'Mostrar no mapa; dois cliques abrem a ficha', onpointerenter: () => nos.get(p.id)?.el.classList.add('apontada'), onpointerleave: () => nos.get(p.id)?.el.classList.remove('apontada'), onclick: () => mostrarNoMapa(peca(p.id)) }, figura, h('span', {}, p.nome, p.oculta && h('small', {}, ' oculta'), efeitos));
   };
   function linhaDaOrdem({ id, ...inicial }) {
     const p = () => peca(id) ?? { id, ...inicial }; // a peça pode sair do mapa antes de a lista ser refeita
@@ -794,14 +1014,15 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       {},
       h('header', {}, h('h3', {}, 'Tokens'), h('button', { type: 'button', class: 'principal', onclick: () => abrirCriador(fichas()) }, 'Criar token')),
       bloco(
-        () => tokens?.map((t) => t.id),
+        () => tokens?.filter((t) => !t.monstro).map((t) => t.id),
         () => {
           if (!tokens) return null;
-          if (!tokens.length) return h('p', { class: 'dica' }, 'Nenhum token ainda. Crie um com a imagem do personagem ou do monstro.');
+          const meus = tokens.filter((t) => !t.monstro); // os de monstro estão no bestiário
+          if (!meus.length) return h('p', { class: 'dica' }, 'Nenhum token ainda. Crie um com a imagem do personagem ou do monstro.');
           return [
             h('p', { class: 'dica' }, 'Toque para pôr no mapa ou arraste até a casa.'),
             mestre && campo({ rotulo: 'Pôr escondido dos jogadores', tipo: 'checkbox', ler: () => entrarOculta, gravar: (v) => (entrarOculta = v) }),
-            h('ul', { class: 'tokens' }, tokens.map((t) => {
+            h('ul', { class: 'tokens' }, meus.map((t) => {
               const figura = h('img', { alt: '', draggable: false });
               imagemToken(t.id).then((url) => (figura.src = url), () => {});
               const apagar = () => confirm(`Apagar o token ${t.nome}? As peças dele no mapa ficam só com as iniciais.`) && tentar(() => nuvem.apagarToken(t.id), 'O token não foi apagado.');
@@ -852,14 +1073,18 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       vivo(desenharMapa);
       vivo(desenharPecas);
       vivo(desenharHora);
-      palco.replaceChildren(plano, telaClima, h('p', { class: 'situacao', hidden: () => !situacao() }, situacao), relogio(), zoom(), barraPeca());
-      return [barra(), h('div', { class: 'mesa-tabletop' }, palco, h('aside', { class: 'painel', hidden: () => !painel }, h('div', { hidden: () => painel !== 'combate' }, listaDeCombate()), h('div', { hidden: () => painel !== 'tokens' }, colecao(), mestre && ajustesDoMapa())))];
+      palco.replaceChildren(plano, telaClima, cenario.clarao, cenario.titulo, h('p', { class: 'situacao', hidden: () => !situacao() }, situacao), jogadas.canvas, relogio(), zoom(), som(), h('div', { class: 'barra-peca flutuante', hidden: () => !peca(escolhida) || jogadas.mirando() }, barraAcoes(), barraPeca()), ...[...jogadas.painel(), cenario.avisoFerramenta()].filter(Boolean), menu);
+      return [barra(), h('div', { class: 'mesa-tabletop' }, palco, h('aside', { class: 'painel', hidden: () => !painel }, h('div', { hidden: () => painel !== 'combate' }, listaDeCombate()), h('div', { hidden: () => painel !== 'tokens' }, colecao(), mestre && ajustesDoMapa()), mestre && h('div', { hidden: () => painel !== 'bestiario' }, bestiario.painel()), mestre && h('div', { hidden: () => painel !== 'cenario' || !cena() }, cenario.secaoObjetos(), cenario.secaoEventos())))];
     },
     rolarPelaFicha,
     fechar: () => {
       gravarAjustes();
       fechado = true;
+      removeEventListener('keydown', atalho);
+      jogadas.fechar();
+      bestiario?.fechar();
       mudarClima(null);
+      ambientar(null);
       [...paradas, ...pararCena].forEach((f) => f());
       tamanhoDoPalco.disconnect();
       imagens.forEach((espera) => espera.then((url) => url && URL.revokeObjectURL(url), () => {}));

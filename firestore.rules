@@ -93,12 +93,41 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x', 'y', 'nome', 'tamanho', 'ficha', 'iniciativa', 'pv', 'pvMaximo', 'efeitos'])));
         allow delete: if membro() && (resource.data.dono == request.auth.uid || mestre());
       }
+
+      // Ações no mapa, uma por pessoa. O jogador só declara, e com uma peça dele; quem resolve é o mestre.
+      match /jogadas/{quem} {
+        allow read: if membro();
+        allow create, update: if membro() && quem == request.auth.uid && jogadaValida(request.resource.data)
+          && (mestre() || (request.resource.data.estado == 'pedido'
+            && get(/databases/$(database)/documents/cenas/$(cena)/pecas/$(request.resource.data.origem)).data.dono == request.auth.uid));
+        allow delete: if membro() && (quem == request.auth.uid || mestre());
+      }
+
+      // O evento que está acontecendo agora, só com o que a mesa pode ver.
+      match /aovivo/{n} {
+        allow read: if membro();
+        allow write: if mestre();
+      }
+    }
+
+    // Eventos que o mestre preparou para cada mapa: ninguém mais lê.
+    match /roteiros/{cena} {
+      allow read, write: if mestre();
+    }
+    function jogadaValida(j) {
+      return j.keys().hasOnly(['id', 'estado', 'origem', 'nome', 'golpe', 'ponto', 'semente', 'impactos', 'total', 'natural', 'dano', 'cd', 'atributo', 'metade', 'quando'])
+        && j.id is string && j.id.size() <= 60 && j.estado in ['pedido', 'feita'] && j.origem is string
+        && j.nome is string && j.nome.size() <= 200 && j.golpe is string && j.golpe.size() <= 20 && j.semente is number
+        && j.impactos is list && j.impactos.size() <= 60 && j.get('atributo', '') is string && j.get('atributo', '').size() <= 20 && j.get('metade', false) is bool && numeroOuNada(j, 'cd')
+        && (j.ponto == null || j.ponto is map) && numeroOuNada(j, 'total') && numeroOuNada(j, 'natural') && numeroOuNada(j, 'dano')
+        && j.quando == request.time;
     }
     function tamanhoValido(n) { return n is number && n >= 0.5 && n <= 10; }
     function numeroOuNada(p, chave) { return p.get(chave, null) == null || p.get(chave, null) is number; }
     // iniciativa: em combate; pv e pvMaximo: só de peça sem ficha.
     function pecaValida(p) {
-      return p.keys().hasOnly(['token', 'dono', 'nome', 'x', 'y', 'tamanho', 'oculta', 'ficha', 'iniciativa', 'pv', 'pvMaximo', 'efeitos'])
+      return p.keys().hasOnly(['token', 'dono', 'nome', 'x', 'y', 'tamanho', 'oculta', 'ficha', 'iniciativa', 'pv', 'pvMaximo', 'efeitos', 'monstro', 'ca'])
+        && p.get('monstro', '') is string && numeroOuNada(p, 'ca')
         && p.get('efeitos', []) is list && p.get('efeitos', []).size() <= 40
         && p.get('ficha', '') is string && numeroOuNada(p, 'iniciativa') && numeroOuNada(p, 'pv') && numeroOuNada(p, 'pvMaximo')
         && p.token is string && p.dono is string && p.oculta is bool
@@ -117,7 +146,7 @@ service cloud.firestore {
       allow delete: if membro() && (resource.data.dono == request.auth.uid || mestre());
     }
     function tokenValido(t) {
-      return t.keys().hasOnly(['nome', 'tamanho', 'dono', 'tipo', 'imagem', 'ficha']) && t.dono == request.auth.uid
+      return t.keys().hasOnly(['nome', 'tamanho', 'dono', 'tipo', 'imagem', 'ficha', 'monstro']) && t.get('monstro', '') is string && t.dono == request.auth.uid
         && t.nome is string && t.nome.size() <= 100 && tamanhoValido(t.tamanho)
         && t.tipo is string && t.imagem is bytes && t.get('ficha', '') is string;
     }
@@ -139,6 +168,14 @@ service cloud.firestore {
     function gifValido(g) {
       return g.keys().hasOnly(['nome', 'dono', 'tipo', 'partes']) && g.dono == request.auth.uid
         && g.nome is string && g.nome.size() <= 100 && g.tipo is string && g.partes is int && g.partes >= 1 && g.partes <= 5;
+    }
+
+    // Monstros do livro e as ilustrações deles: só o mestre.
+    match /bestiario/{parte} {
+      allow read, write: if mestre();
+    }
+    match /artes/{id} {
+      allow read, write: if mestre();
     }
 
     // Conteúdo do Livro do Jogador: só a mesa lê, só o mestre envia.

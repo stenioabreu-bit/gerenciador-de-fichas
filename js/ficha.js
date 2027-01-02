@@ -1,5 +1,6 @@
 // Tela da ficha. Recebe ctx = {ficha, calc, livro, homebrew, mudar(caminho, valor), aplicar(mudancas), ...}.
 import { mandarDescricao, rolarExpressao, rolarTeste } from './chat.js';
+import { GOLPES } from './acoes.js';
 import { lerItem } from './dano.js';
 import { escolher } from './escolher.js';
 import { gifDaRolagem, gifDoTipo, gifEscolhido } from './gifs.js';
@@ -191,7 +192,7 @@ function ataques({ ctx, entrada }) {
             'div',
             { class: 'ataque' },
             h('div', { class: 'ataque-rolar' }, h('strong', {}, nome), h('button', { type: 'button', class: 'rolar', onclick: () => rolarTeste(`Ataque com ${nome()}`, valores().acerto, { gif: gifDoAtaque(atual()) }) }, () => `Atacar ${comSinal(valores().acerto)}`), h('button', { type: 'button', class: 'rolar', onclick: dano(false) }, () => `Dano ${atual().dano}${valores().dano ? comSinal(valores().dano) : ''}`), h('button', { type: 'button', class: 'rolar', onclick: dano(true) }, 'Crítico')),
-            h('details', {}, h('summary', {}, () => `Editar${atual().tipo ? ` (${atual().tipo})` : ''}`), h('div', { class: 'linha' }, entrada(`ataques.${i}.nome`, 'Nome'), entrada(`ataques.${i}.atributo`, 'Atributo', { tipo: 'select', opcoes: Object.entries(ATRIBUTOS) }), entrada(`ataques.${i}.dano`, 'Dano'), entrada(`ataques.${i}.tipo`, 'Tipo'), entrada(`ataques.${i}.bonus`, 'Bônus', { tipo: 'number' }), entrada(`ataques.${i}.proficiente`, 'Proficiente', { tipo: 'checkbox' }), entrada(`ataques.${i}.danoSemAtributo`, 'Dano sem atributo (magia)', { tipo: 'checkbox' })), h('div', { class: 'acoes' }, botaoGif(() => ({ nome: nome(), atual: atual().gif, automatico: gifDoTipo(atual().tipo, 'cortante'), escolher: (g) => ctx.mudar(`ataques.${i}.gif`, g) })), h('button', { type: 'button', class: 'secundario', onclick: () => ctx.mudar('ataques', ctx.ficha.ataques.filter((_, j) => j !== i)) }, 'Remover'))),
+            h('details', {}, h('summary', {}, () => `Editar${atual().tipo ? ` (${atual().tipo})` : ''}`), h('div', { class: 'linha' }, entrada(`ataques.${i}.nome`, 'Nome'), entrada(`ataques.${i}.atributo`, 'Atributo', { tipo: 'select', opcoes: Object.entries(ATRIBUTOS) }), entrada(`ataques.${i}.dano`, 'Dano'), entrada(`ataques.${i}.tipo`, 'Tipo'), entrada(`ataques.${i}.bonus`, 'Bônus', { tipo: 'number' }), entrada(`ataques.${i}.golpe`, 'Golpe no mapa', { tipo: 'select', opcoes: [['', 'Automático'], ...Object.entries(GOLPES)] }), entrada(`ataques.${i}.alcance`, 'Alcance (m)', { tipo: 'number', min: 0, step: 'any' }), entrada(`ataques.${i}.proficiente`, 'Proficiente', { tipo: 'checkbox' }), entrada(`ataques.${i}.danoSemAtributo`, 'Dano sem atributo (magia)', { tipo: 'checkbox' })), h('div', { class: 'acoes' }, botaoGif(() => ({ nome: nome(), atual: atual().gif, automatico: gifDoTipo(atual().tipo, 'cortante'), escolher: (g) => ctx.mudar(`ataques.${i}.gif`, g) })), h('button', { type: 'button', class: 'secundario', onclick: () => ctx.mudar('ataques', ctx.ficha.ataques.filter((_, j) => j !== i)) }, 'Remover'))),
           );
         }),
     ),

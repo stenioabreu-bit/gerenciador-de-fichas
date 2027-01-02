@@ -1,4 +1,6 @@
 // Hora do dia e clima do tabletop: a cor da luz no mapa e o que cai ou flutua sobre ele.
+import { trovejar } from './som.js';
+
 export const MEIO_DIA = 720;
 const DIA = 1440; // as horas são guardadas em minutos desde a meia-noite
 const BRANCO = [255, 255, 255];
@@ -48,13 +50,28 @@ export const corDoMapa = (minutos, clima) => {
 /** Brilho dos tokens sob essa luz: escurecem menos que o mapa, para continuarem legíveis. */
 export const brilhoDosTokens = ([r, g, b]) => 0.55 + (0.45 * (r * 0.3 + g * 0.59 + b * 0.11)) / 255;
 
+/** Hora e clima de uma vez: id -> [nome, minutos, clima]. */
+export const CENARIOS = {
+  amanhecer: ['Amanhecer com neblina', 390, 'neblina'],
+  chuva: ['Chuva de dia', 840, 'chuva'],
+  vigilia: ['Vigília noturna', 1320, ''],
+  tempestade: ['Noite de tempestade', 1410, 'tempestade'],
+};
+
 // ---------- clima
 // A posição de cada grão sai só do relógio e do seu sorteio, então não há estado para atualizar a cada quadro.
 const MAX_GRAOS = 450;
+/** Baixa desenha um terço dos grãos; fica guardada neste navegador. */
+let qualidade = globalThis.localStorage?.getItem('qualidade') ?? 'alta';
+export const lerQualidade = () => qualidade;
+export function mudarQualidade(nova) {
+  qualidade = nova;
+  localStorage.setItem('qualidade', nova);
+}
 let graos; // [[0..1, 0..1, 0..1, 0..1]]
 const sortear = (quantos) => {
   graos ??= Array.from({ length: MAX_GRAOS }, () => Array.from({ length: 4 }, Math.random));
-  return graos.slice(0, Math.ceil(quantos));
+  return graos.slice(0, Math.ceil(quantos * (qualidade === 'baixa' ? 0.33 : 1)));
 };
 
 const manchas = new Map();
@@ -108,12 +125,18 @@ function chover(q, { cada, queda, vento }) {
   }
 }
 
+let ultimoTrovao = -1;
 /** Como a hora vem do relógio, o relâmpago cai na mesma hora para a mesa inteira. */
 function relampejar({ c, largura, altura, t }) {
   const vez = Math.floor(t / 8);
   const sorte = resto(Math.sin(vez * 12.9898) * 43758.5453, 1);
   const desde = t - vez * 8 - sorte * 6;
   if (sorte < 0.25 || desde < 0) return;
+  if (vez !== ultimoTrovao) {
+    ultimoTrovao = vez;
+    if (desde < 1) trovejar();
+  }
+  if (localStorage.getItem('flashes') === 'nao') return;
   c.globalAlpha = 0.4 * Math.max(0, 1 - desde / 0.12, desde > 0.2 ? 1 - (desde - 0.2) / 0.5 : 0);
   c.fillStyle = '#dfe8ff';
   c.fillRect(0, 0, largura, altura);
@@ -174,14 +197,23 @@ const DESENHOS = {
   vagalumes: piscarVagalumes,
 };
 
-/** Anima o clima no canvas, só dentro do mapa. area() devolve {x, y, largura, altura} do mapa na tela. */
+/** Anima o clima no canvas, só dentro do mapa. area() devolve {x, y, largura, altura} do mapa na tela e cobertos, os telhados. */
 export function criarClima(canvas, area) {
   const parado = matchMedia('(prefers-reduced-motion: reduce)'); // aí fica só o tom do clima no mapa
   const c = canvas.getContext('2d');
   let desenho = null;
+  let proximo = null; // o clima que entra quando o atual termina de sumir
+  let forca = 0;
+  let antes = 0;
   let quadro = 0;
-  function desenhar() {
-    quadro = desenho ? requestAnimationFrame(desenhar) : 0;
+  function desenhar(agora = performance.now()) {
+    // um clima some e o outro aparece em 1,5 segundo cada; trocar no meio continua de onde está
+    const passo = Math.min(100, agora - antes) / 1500;
+    antes = agora;
+    forca = desenho === proximo ? Math.min(1, forca + passo) : Math.max(0, forca - passo);
+    if (!forca || !desenho) desenho = proximo;
+    canvas.style.opacity = forca;
+    quadro = desenho || proximo ? requestAnimationFrame(desenhar) : 0;
     const nitidez = Math.min(devicePixelRatio, 1.5);
     const { clientWidth: largura, clientHeight: altura } = canvas;
     const [w, h] = [Math.round(largura * nitidez), Math.round(altura * nitidez)];
@@ -194,11 +226,20 @@ export function criarClima(canvas, area) {
     c.beginPath();
     c.rect(mapa.x, mapa.y, mapa.largura, mapa.altura);
     c.clip();
+    for (const r of mapa.cobertos ?? []) {
+      c.beginPath();
+      c.rect(mapa.x, mapa.y, mapa.largura, mapa.altura);
+      c.rect(r.x, r.y, r.largura, r.altura);
+      c.clip('evenodd');
+    }
     desenho({ c, largura, altura, dx: mapa.x, dy: mapa.y, t: (Date.now() / 1000) % 86400 });
     c.restore();
   }
   return (clima) => {
-    desenho = (!parado.matches && DESENHOS[clima]) || null;
-    if (!quadro && desenho) desenhar();
+    proximo = (!parado.matches && DESENHOS[clima]) || null;
+    if (!quadro && proximo) {
+      antes = performance.now();
+      desenhar();
+    }
   };
 }

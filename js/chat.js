@@ -100,21 +100,22 @@ const DESTAQUES = { 20: 'critico', 1: 'falha' };
 const publicarRolagem = (titulo, { total, detalhe, natural }, { secreta, quem = pessoa?.rola() ?? '', gif } = {}) =>
   publicar({ ...(gif && { gif }), quem: quem.slice(0, 200), titulo: titulo.slice(0, 200), total, detalhe: detalhe.slice(0, 1000), destaque: DESTAQUES[natural] ?? '' }, secreta);
 
-/** Teste de d20 clicado na ficha ou no tabletop. opcoes = {secreta, quem, gif}. Devolve o total. */
-export function rolarTeste(nome, bonus, opcoes) {
-  const r = rolar(comBonus('1d20', bonus));
-  publicarRolagem(tituloTeste(nome, bonus), r, opcoes);
-  return r.total;
+/** Teste de d20 clicado na ficha ou no tabletop. opcoes = {secreta, quem, gif, desvantagem}. Devolve {total, natural}. */
+export function rolarD20(nome, bonus, { desvantagem = false, ...opcoes } = {}) {
+  const r = rolar(comBonus(desvantagem ? '1d20dis' : '1d20', bonus));
+  publicarRolagem(tituloTeste(nome, bonus, desvantagem ? 'dis' : ''), r, opcoes);
+  return r;
 }
+export const rolarTeste = (nome, bonus, opcoes) => rolarD20(nome, bonus, opcoes).total;
 
 /** Mostra à mesa o texto de uma habilidade ou magia. */
 export const mandarDescricao = (nome, texto, gif) =>
   publicar({ ...(gif && { gif }), quem: pessoa?.rola().slice(0, 200) ?? '', titulo: nome.slice(0, 200), total: 0, detalhe: texto.length > 6000 ? `${texto.slice(0, 5999)}…` : texto, destaque: 'descricao' });
 
 /** Dano e dado de vida clicados na ficha. Devolve null quando a expressão não é válida. */
-export function rolarExpressao(nome, expressao, { critico = false, gif } = {}) {
+export function rolarExpressao(nome, expressao, { critico = false, ...opcoes } = {}) {
   const r = rolar(expressao, { critico });
-  if (r) publicarRolagem(`${nome} (${expressao})${critico ? ', crítico' : ''}`, r, { gif });
+  if (r) publicarRolagem(`${nome} (${expressao})${critico ? ', crítico' : ''}`, r, opcoes);
   return r;
 }
 

@@ -45,11 +45,14 @@ const vidas = colecao([], 'vidas');
 const atual = colecao([], 'atual');
 const cenas = colecao([], 'cenas');
 const pecas = colecao([], 'pecas');
+const jogadas = colecao([], 'jogadas');
+const roteiros = colecao([], 'roteiros');
+const aovivo = colecao([], 'aovivo');
 const tokens = colecao([], 'tokens');
 const gifs = colecao([], 'gifs');
 let livro = null;
 
-window.nuvemFalsa = { fichas, vidas, homebrew, membros, rolagens, atual, cenas, pecas, tokens, gifs }; // o teste usa isto para simular outra pessoa mudando algo
+window.nuvemFalsa = { fichas, vidas, homebrew, membros, rolagens, atual, cenas, pecas, jogadas, roteiros, aovivo, tokens, gifs }; // o teste usa isto para simular outra pessoa mudando algo
 
 export function observarSessao(avisar) {
   const verificar = () => Promise.resolve(avisar({ estado: ESTADOS[papel] ?? papel, usuario: papel === 'fora' ? undefined : usuario, mestre }));
@@ -114,13 +117,38 @@ export const criarPeca = (cena, peca) => pecas.mudar((l) => [...l, { ...peca, id
 export const mudarPeca = (cena, id, mudancas) => pecas.mudar((l) => l.map((p) => (p.id === id ? { ...p, ...mudancas } : p)));
 export const apagarPeca = (cena, id) => pecas.mudar((l) => l.filter((p) => p.id !== id));
 
+export const observarJogadas = (cena, avisar) => jogadas.observar((l) => avisar(l.filter((j) => j.cena === cena).map(({ cena: _, ...j }) => j)));
+export const publicarJogada = (cena, jogada) => jogadas.mudar((l) => [...l.filter((j) => j.cena !== cena || j.dono !== usuario.uid), { ...copia(jogada), cena, dono: usuario.uid, quando: Date.now() }]);
+export const apagarJogada = (cena, dono) => jogadas.mudar((l) => l.filter((j) => j.cena !== cena || j.dono !== dono));
+
+const umPor = (c) => [(cena, avisar) => c.observar((l) => avisar(l.find((x) => x.cena === cena)?.valor ?? null)), (cena, valor) => c.mudar((l) => [...l.filter((x) => x.cena !== cena), { cena, valor: copia(valor) }])];
+const [lerRoteiro, guardarRoteiro] = umPor(roteiros);
+export const tomarJogada = async (cena, dono, id) => {
+  const existe = jogadas.ver().some((j) => j.cena === cena && j.dono === dono && j.id === id);
+  if (existe) await apagarJogada(cena, dono);
+  return existe;
+};
+// ?vazio começa sem bestiário, para testar o envio
+let bestiario = null;
+const lerPrivado = async () => (bestiario ??= parametros.has('vazio') ? { monstros: [], artes: {} } : await fetch('/privado/bestiario.json').then((r) => (r.ok ? r.json() : { monstros: [], artes: {} })));
+export const lerBestiario = async () => (await lerPrivado()).monstros;
+export const lerArte = async (id) => { const t = (await lerPrivado()).artes[id]; return t instanceof Blob ? t : t ? (await fetch(`data:image/webp;base64,${t}`)).blob() : null; };
+export const enviarBestiario = async (monstros, artes, contar) => { bestiario = { monstros, artes: Object.fromEntries(artes) }; contar(1); };
+export const observarRoteiro = (cena, avisar) => lerRoteiro(cena, (v) => avisar(v ?? []));
+export const salvarRoteiro = guardarRoteiro;
+export const [observarAoVivo, publicarAoVivo] = umPor(aovivo);
+
 export const observarTokens = (avisar) => tokens.observar((l) => avisar(minhas(l)));
 export const lerImagemToken = async (id) => {
   const achar = () => tokens.ver().find((t) => t.id === id)?.imagem;
   if (!achar()) await new Promise((pronto) => setTimeout(pronto, 500)); // a outra aba ainda pode estar mandando
   return achar() ?? null;
 };
-export const criarToken = (token, imagem) => tokens.mudar((l) => [...l, { ...token, id: crypto.randomUUID(), dono: usuario.uid, imagem }]);
+export const criarToken = async (token, imagem) => {
+  const id = crypto.randomUUID();
+  await tokens.mudar((l) => [...l, { ...token, id, dono: usuario.uid, imagem }]);
+  return { id };
+};
 export const mudarToken = (id, mudancas) => tokens.mudar((l) => l.map((t) => (t.id === id ? { ...t, ...mudancas } : t)));
 export const apagarToken = (id) => tokens.mudar((l) => l.filter((t) => t.id !== id));
 

@@ -1,0 +1,89 @@
+<!doctype html>
+<!-- Mestre e jogador lado a lado, com um porto fictício. Abra com o servidor sem Firebase:
+     node ferramentas/servir.mjs 5178 --sem-firebase  e  http://localhost:5178/testes/mesa.html
+     ?pecas=20 enche o mapa para medir; ?sozinho mostra só o mestre. -->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Mesa de teste</title>
+    <style>
+      body { margin: 0; display: flex; height: 100vh; background: #000; gap: 4px; }
+      iframe { flex: 1; min-width: 0; border: 0; }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      const parametros = new URLSearchParams(location.search);
+      const sala = crypto.randomUUID();
+      localStorage.setItem('chat', 'fechado');
+      const abrir = (papel) => new Promise((pronto) => {
+        const el = Object.assign(document.createElement('iframe'), { title: papel, name: papel, src: `/?papel=${papel}&sala=${sala}#tabletop` });
+        el.onload = () => pronto(el.contentWindow);
+        document.body.append(el);
+      });
+      const mestre = await abrir('mestre');
+      if (!parametros.has('sozinho')) await abrir('jogador');
+
+      const CASA = 64;
+      const pintar = (largura, altura, desenhar) => {
+        const tela = Object.assign(document.createElement('canvas'), { width: largura, height: altura });
+        desenhar(tela.getContext('2d'));
+        return new Promise((pronto) => tela.toBlob(pronto, 'image/webp', 0.9));
+      };
+      const mapa = await pintar(24 * CASA, 16 * CASA, (c) => {
+        c.fillStyle = '#245a6b';
+        c.fillRect(0, 0, 24 * CASA, 16 * CASA);
+        c.fillStyle = '#8a6a44';
+        c.fillRect(0, 0, 24 * CASA, 10 * CASA);
+        c.fillRect(11 * CASA, 10 * CASA, 2 * CASA, 6 * CASA);
+        c.fillStyle = '#6f5334';
+        for (let y = 0; y < 10; y += 0.5) c.fillRect(0, y * CASA, 24 * CASA, 2);
+        c.fillStyle = '#4b4f57';
+        c.fillRect(15 * CASA, 0, 9 * CASA, 7 * CASA);
+      });
+      const retrato = (cor, letra) => pintar(200, 200, (c) => {
+        c.fillStyle = cor;
+        c.beginPath();
+        c.arc(100, 100, 96, 0, 7);
+        c.fill();
+        c.fillStyle = '#fff';
+        c.font = '700 110px serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(letra, 100, 106);
+      });
+
+      const n = mestre.nuvemFalsa;
+      const ficha = {
+        nome: 'Lia', nivel: 3, pv: 9, pvMaximo: 24, ca: 15, atributos: { str: 10, dex: 16, con: 12, int: 10, wis: 14, cha: 8 },
+        ataques: [
+          { nome: 'Rapieira', atributo: 'dex', proficiente: true, bonus: 0, dano: '1d8', tipo: 'perfurante' },
+          { nome: 'Arco curto', atributo: 'dex', proficiente: true, bonus: 0, dano: '1d6', tipo: 'perfurante' },
+        ],
+        magias: [
+          { nome: 'Curar Ferimentos', nivel: 1, texto: 'Alcance: toque. A criatura recupera 1d8 pontos de vida.' },
+          { nome: 'Bola de Fogo', nivel: 3, texto: 'Alcance: 45 metros. Cada criatura em uma esfera de 6 metros de raio deve fazer um teste de resistência de Destreza. Sofre 8d6 de dano de fogo.' },
+        ],
+      };
+      await n.fichas.mudar(() => [{ id: 'f-lia', dono: 'jogador', donoNome: 'Jogador de Teste', dados: ficha }]);
+      await n.vidas.mudar(() => [{ id: 'f-lia', pv: 9, maximo: 24, temporario: 0, deJogador: true }]);
+      const imagens = [await retrato('#7a2f6b', 'L'), await retrato('#37506b', 'G')];
+      await n.tokens.mudar(() => [
+        { id: 't-lia', nome: 'Lia', tamanho: 1, dono: 'jogador', ficha: 'f-lia', imagem: imagens[0] },
+        { id: 't-guarda', nome: 'Guarda', tamanho: 1, dono: 'mestre', imagem: imagens[1] },
+      ]);
+      const guarda = { cena: 'porto', token: 't-guarda', dono: 'mestre', tamanho: 1, pv: 20, pvMaximo: 20, oculta: false };
+      const extras = Array.from({ length: Math.max(0, Number(parametros.get('pecas') ?? 0) - 3) }, (_, i) => ({ ...guarda, id: `p-${i}`, nome: `Guarda ${i + 2}`, x: i % 12, y: 7 + Math.floor(i / 12) }));
+      await n.pecas.mudar(() => [
+        { id: 'duelista', cena: 'porto', token: 't-lia', ficha: 'f-lia', dono: 'jogador', nome: 'Lia', x: 3, y: 4, tamanho: 1, oculta: false },
+        { ...guarda, id: 'guarda', nome: 'Guarda', x: 9, y: 4 },
+        { ...guarda, id: 'vulto', nome: 'Vulto', x: 12, y: 3, oculta: true },
+        ...extras,
+      ]);
+      await n.cenas.mudar(() => [{ id: 'porto', nome: 'Porto', largura: 24 * CASA, altura: 16 * CASA, grade: { tamanho: CASA, x: 0, y: 0, linhas: 'claras' }, imagem: mapa }]);
+      await n.atual.mudar(() => [{ cena: 'porto', hora: 720 }]);
+      document.body.dataset.pronto = 'sim';
+    </script>
+  </body>
+</html>

@@ -84,6 +84,14 @@ function pintar(c, { imagem, nome, moldura, cor, fundo, x, y, zoom }) {
   }
 }
 
+/** Token só com as iniciais, para monstro sem ilustração. */
+export async function tokenDeIniciais(nome) {
+  const canvas = Object.assign(document.createElement('canvas'), { width: LADO, height: LADO });
+  await document.fonts?.load("700 40px 'Grenze Gotisch'").catch(() => {});
+  pintar(canvas.getContext('2d'), { imagem: null, nome, moldura: 'dupla', cor: LATAO, fundo: '#3a0f1c', x: 0, y: 0, zoom: 1 });
+  return exportar(canvas, 'image/png');
+}
+
 /** fichas = [{id, nome}] a que o token pode ser ligado. */
 export function abrirCriador(fichas) {
   const token = { imagem: null, ficha: '', nome: '', moldura: 'dupla', cor: CORES[0][0], fundo: '#dde4e1', x: 0, y: 0, zoom: 1 };

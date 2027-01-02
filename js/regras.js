@@ -119,7 +119,7 @@ export const normalizarFicha = objeto({
   dadosVidaGastos: numero(0, 20, 0),
   mortes: objeto({ sucessos: numero(0, 3, 0), falhas: numero(0, 3, 0) }),
   espacosGastos: (v) => Array.from({ length: 9 }, (_, i) => numero(0, 20, 0)(v?.[i])),
-  ataques: lista(objeto({ nome: texto, atributo: umDe(CHAVES, 'str'), proficiente: logico, bonus: numero(-20, 20, 0), dano: texto, tipo: texto, danoSemAtributo: logico, gif })),
+  ataques: lista(objeto({ nome: texto, atributo: umDe(CHAVES, 'str'), proficiente: logico, bonus: numero(-20, 20, 0), dano: texto, tipo: texto, danoSemAtributo: logico, gif, golpe: texto, alcance: decimal(0, 1500, null) })), // golpe: ver acoes.js; alcance em metros
   magias: lista(objeto({ id: texto, nome: texto, nivel: numero(0, 9, 0), texto, preparada: logico, gif })), // id = magia do livro
   talentos: itens,
   escolhas: (v) => Object.fromEntries(Object.entries(v && !Array.isArray(v) && typeof v === 'object' ? v : {}).slice(0, 50).map(([nome, nomes]) => [nome.slice(0, 200), lista(texto, 40)(nomes)])), // opções tomadas, pelo nome da habilidade

@@ -3,7 +3,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebas
 import { GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {
   Bytes, addDoc, collection, deleteDoc, doc, getDoc, getDocFromCache, getDocs, initializeFirestore, limit, onSnapshot, orderBy, persistentLocalCache,
-  persistentMultipleTabManager, query, serverTimestamp, setDoc, updateDoc, where,
+  persistentMultipleTabManager, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { firebaseConfig } from './config.js';
 
@@ -185,8 +185,9 @@ export const observarCena = (id, avisar, falhar) => onSnapshot(doc(db, 'cenas', 
 export const criarCena = (cena, imagem) => guardarImagem('cenas', cena, imagem);
 export const mudarCena = (id, mudancas) => updateDoc(doc(db, 'cenas', id), mudancas);
 export async function apagarCena(cena) {
-  const { docs } = await getDocs(collection(db, 'cenas', cena.id, 'pecas'));
-  await Promise.all([...docs.map((d) => deleteDoc(d.ref)), apagarPartes('cenas', cena)]);
+  const [pecas, jogadas] = await Promise.all(['pecas', 'jogadas'].map((nome) => getDocs(collection(db, 'cenas', cena.id, nome)).catch(() => ({ docs: [] }))));
+  await Promise.all([...[...pecas.docs, ...jogadas.docs].map((d) => deleteDoc(d.ref)), apagarPartes('cenas', cena)]);
+  await Promise.all([deleteDoc(doc(db, 'roteiros', cena.id)), deleteDoc(doc(db, 'cenas', cena.id, 'aovivo', 'evento'))]).catch(console.error);
   await deleteDoc(doc(db, 'cenas', cena.id));
 }
 export const lerImagemCena = (cena) => lerImagem('cenas', cena);
@@ -199,6 +200,48 @@ export const observarPecas = (cena, avisar, falhar) => {
 export const criarPeca = (cena, peca) => addDoc(collection(db, 'cenas', cena, 'pecas'), peca);
 export const mudarPeca = (cena, id, mudancas) => updateDoc(doc(db, 'cenas', cena, 'pecas', id), mudancas);
 export const apagarPeca = (cena, id) => deleteDoc(doc(db, 'cenas', cena, 'pecas', id));
+
+/** Ações no mapa: cada pessoa tem um documento só, com a última que declarou ou, se for o mestre, resolveu. Ver acoes.js. */
+export const observarJogadas = (cena, avisar, falhar) =>
+  onSnapshot(collection(db, 'cenas', cena, 'jogadas'), (s) => avisar(s.docs.map((d) => {
+    const { quando, ...jogada } = d.data({ serverTimestamps: 'estimate' });
+    return { ...jogada, dono: d.id, quando: quando.toMillis() };
+  })), falhar);
+export const publicarJogada = (cena, jogada) => setDoc(doc(db, 'cenas', cena, 'jogadas', usuario.uid), { ...jogada, quando: serverTimestamp() });
+/** Eventos preparados do mapa (só o mestre lê) e o que está acontecendo agora (todos leem). Ver roteiro.js. */
+export const observarRoteiro = (cena, avisar, falhar) => onSnapshot(doc(db, 'roteiros', cena), (d) => avisar(d.data()?.eventos ?? []), falhar);
+export const salvarRoteiro = (cena, eventos) => setDoc(doc(db, 'roteiros', cena), { eventos });
+export const observarAoVivo = (cena, avisar, falhar) => onSnapshot(doc(db, 'cenas', cena, 'aovivo', 'evento'), (d) => avisar(d.data() ?? null), falhar);
+export const publicarAoVivo = (cena, evento) => setDoc(doc(db, 'cenas', cena, 'aovivo', 'evento'), evento);
+/** Apaga um pedido e devolve se ele ainda estava lá, para duas abas do mestre não resolverem o mesmo. */
+export const tomarJogada = (cena, dono, id) =>
+  runTransaction(db, async (t) => {
+    const ref = doc(db, 'cenas', cena, 'jogadas', dono);
+    const d = await t.get(ref);
+    if (d.data()?.id !== id) return false;
+    t.delete(ref);
+    return true;
+  });
+export const apagarJogada = (cena, dono) => deleteDoc(doc(db, 'cenas', cena, 'jogadas', dono));
+
+// ---------- bestiário: os monstros em partes de texto e cada ilustração num documento. Só o mestre lê.
+const MONSTROS_POR_PARTE = 60;
+export const lerBestiario = async () => (await getDocs(collection(db, 'bestiario'))).docs.sort((a, b) => Number(a.id) - Number(b.id)).flatMap((d) => JSON.parse(d.data().json));
+export const lerArte = async (id) => {
+  const d = await lerFixo(doc(db, 'artes', id));
+  return d.exists() ? new Blob([d.data().imagem.toUint8Array()], { type: 'image/webp' }) : null;
+};
+/** artes = [[id, blob]]. O texto vai por último: sem ele o bestiário conta como não enviado. */
+export async function enviarBestiario(monstros, artes, contar) {
+  for (let i = 0; i < artes.length; i += 15) {
+    await Promise.all(artes.slice(i, i + 15).map(async ([id, imagem]) => setDoc(doc(db, 'artes', id), { imagem: Bytes.fromUint8Array(await paraBytes(imagem)) })));
+    contar(Math.min(0.95, (i + 15) / artes.length));
+  }
+  const partes = Array.from({ length: Math.ceil(monstros.length / MONSTROS_POR_PARTE) }, (_, i) => monstros.slice(i * MONSTROS_POR_PARTE, (i + 1) * MONSTROS_POR_PARTE));
+  const lote = writeBatch(db); // entram todas juntas ou nenhuma
+  partes.forEach((parte, i) => lote.set(doc(db, 'bestiario', String(i)), { json: JSON.stringify(parte) }));
+  await lote.commit();
+}
 
 /** Tokens da pessoa; o mestre recebe os da mesa inteira. */
 export const observarTokens = (avisar, falhar) => {

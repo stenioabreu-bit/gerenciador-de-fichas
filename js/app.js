@@ -1,6 +1,7 @@
 // Ponto de entrada: login, lista de fichas, mesa e gravação automática.
-import { conectar, criarChat, rolarTeste } from './chat.js';
-import { resumo, rolagensDosTextos, telaFicha } from './ficha.js';
+import { acoesDaFicha } from './acoes.js';
+import { conectar, criarChat, rolarD20, rolarExpressao, rolarTeste } from './chat.js';
+import { magiasDaFicha, resumo, rolagensDosTextos, telaFicha } from './ficha.js';
 import * as nuvem from './nuvem.js';
 import { abertas, quantos } from './pendencias.js';
 import { alterarPv, calcular, normalizarFicha, rolagensDaFicha } from './regras.js';
@@ -69,9 +70,22 @@ function rolagensPorNome() {
 
 // ---------- fichas no tabletop
 /** Rola pela ficha da peça e devolve o total. Sem ficha, o jogador usa a única que tem e o mestre rola um d20 puro. */
-function rolarIniciativa(peca, secreta = peca.oculta) {
+function rolarIniciativa(peca, secreta = peca.oculta, doMonstro = 0) {
   const lida = lerFicha(peca.ficha) ?? (sessao.mestre ? null : lerFicha(minhaFicha()?.id));
-  return rolarTeste('Iniciativa', lida?.calc.mods.dex ?? 0, { quem: lida?.ficha.nome || peca.nome, secreta });
+  return rolarTeste('Iniciativa', lida?.calc.mods.dex ?? doMonstro, { quem: lida?.ficha.nome || peca.nome, secreta });
+}
+/** O que a peça pode fazer no mapa, pela ficha dela. */
+function acoesDe({ ficha: id }) {
+  const lida = lerFicha(id);
+  return lida ? acoesDaFicha(lida, magiasDaFicha({ ...lida, livro })) : [];
+}
+/** Rola o ataque e o dano de uma ação e mostra à mesa; de peça oculta, só quem rolou vê. Devolve {total, natural, dano}. */
+function rolarAcao(peca, { nome, bonus, expressao, golpe, gif, desvantagem }) {
+  const opcoes = { quem: lerFicha(peca.ficha)?.ficha.nome || peca.nome, secreta: peca.oculta };
+  const ataque = bonus === null ? {} : rolarD20(`Ataque com ${nome}`, bonus, { ...opcoes, gif, desvantagem });
+  const dano = expressao && rolarExpressao(`${golpe === 'cura' ? 'Cura' : 'Dano'} de ${nome}`, expressao, { ...opcoes, critico: ataque.natural === 20, ...(bonus === null && { gif }) });
+  if (expressao && !dano) aviso(`Não entendi o dano "${expressao}" de ${nome}.`, true);
+  return { total: ataque.total, natural: ataque.natural, dano: dano ? dano.total : null };
 }
 /** mudanca vem de lerPv(): dano, cura ou valor novo escrito na lista de combate. */
 function mudarPv(id, { quanto, pv }) {
@@ -338,6 +352,12 @@ function navegar() {
       publicarVida: (id) => tentar(() => publicarVida(id), 'Os PV não apareceram no mapa.'),
       rolarIniciativa,
       mudarPv,
+      acoesDe,
+      rolarAcao,
+      defesaDe: (id) => lerFicha(id)?.calc.ca,
+      salvaguardaDe: (id, atributo) => lerFicha(id)?.calc.salvaguardas[atributo],
+      rolarTeste,
+      deslocamentoDe: (id) => lerFicha(id)?.calc.deslocamento,
     });
     return desenhar();
   }

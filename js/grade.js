@@ -1,5 +1,5 @@
 // Contas do tabletop, sem tela. As peças são guardadas em casas da grade (x, y do canto de cima), não em pixels.
-const METROS_POR_CASA = 1.5;
+export const METROS_POR_CASA = 1.5;
 
 export const limitar = (n, min, max) => Math.min(Math.max(n, min), Math.max(min, max));
 
