@@ -1,5 +1,6 @@
 // Painel do mestre com os monstros do livro: procurar, pôr no mapa e ver a ficha de cada um.
 import { acaoDoTexto, buscarMonstros, niveis, salvaguardaDoMonstro } from './bestiario.js';
+import { criarColecoes } from './colecoes.js';
 import * as nuvem from './nuvem.js';
 import { ATRIBUTOS, comSinal, modificador } from './regras.js';
 import { tokenDeIniciais } from './token.js';
@@ -8,10 +9,11 @@ import { atualizarTela, aviso, bloco, campo, h, tentar } from './tela.js';
 const base64 = (texto) => new Blob([Uint8Array.from(atob(texto), (c) => c.charCodeAt(0))], { type: 'image/webp' });
 
 /**
- * invocar(monstro, token, ponto) põe a peça no mapa. usar(acao) começa a mira da peça escolhida.
+ * invocar(monstro, token, ponto, visual) põe a peça no mapa. colecaoAtiva() é a coleção de arte da campanha;
+ * quantosNoMapa(id) reveza as variações e enderecoDaFigura(f) devolve a URL de uma figura. usar(acao) começa a mira da peça escolhida.
  * rolar(nome, bonus) rola um d20 por ela. escolhido() devolve a peça de monstro escolhida, se houver.
  */
-export function criarBestiario({ imagemDe, tokens, invocar, usar, rolar, escolhido, alternarOculto }) {
+export function criarBestiario({ imagemDe, tokens, invocar, usar, rolar, escolhido, alternarOculto, colecaoAtiva, quantosNoMapa, enderecoDaFigura }) {
   let monstros = null; // null enquanto carrega
   let porId = new Map();
   let texto = '';
@@ -25,8 +27,16 @@ export function criarBestiario({ imagemDe, tokens, invocar, usar, rolar, escolhi
   const carregar = () => nuvem.lerBestiario().then(receber, (erro) => { monstros = []; tentar(() => Promise.reject(erro), 'O bestiário não carregou. Confira se as regras novas do Firestore foram publicadas.'); atualizarTela(); });
   carregar();
 
-  const arte = (m) => imagemDe(`arte ${m.arte}`, () => nuvem.lerArte(m.arte));
-  const figuraDe = async (m) => (m.arte && (await nuvem.lerArte(m.arte))) || tokenDeIniciais(m.nome);
+  /** Troca a imagem dos tokens de monstro já criados e passa as peças para eles. */
+  async function renovarTokens() {
+    fazendo.clear();
+    for (const t of (tokens() ?? []).filter((x) => porId.has(x.monstro))) await nuvem.trocarToken(t.id, dadosDoToken(porId.get(t.monstro)), await figuraDe(porId.get(t.monstro)));
+  }
+  const colecoes = criarColecoes({ ativa: colecaoAtiva, monstros: () => monstros ?? [], aoTrocar: renovarTokens });
+  /** [figura, tem retrato] do monstro na coleção da campanha, ou null. */
+  const naColecao = (m) => { const c = colecoes.atual(); const f = c?.monstros[m.id]?.figuras[0]; return c?.figuras[f] ? [`${c.id}~${f}`, c.figuras[f].retrato && c.monstros[m.id].tipo === 'exata'] : null; };
+  const arte = (m) => { const daqui = naColecao(m); return daqui ? enderecoDaFigura(daqui[1] ? `${daqui[0]}~r` : daqui[0]) : m.arte ? imagemDe(`arte ${m.arte}`, () => nuvem.lerArte(m.arte)) : Promise.resolve(null); };
+  const figuraDe = async (m) => { const daqui = naColecao(m); return (daqui && (await nuvem.lerFigura(daqui[0]))) || (m.arte && (await nuvem.lerArte(m.arte))) || tokenDeIniciais(m.nome); };
   const dadosDoToken = (m) => ({ nome: m.nome.slice(0, 100), tamanho: m.tamanho, monstro: m.id });
   async function tokenDe(m) {
     const pronto = tokens()?.find((t) => t.monstro === m.id);
@@ -39,7 +49,7 @@ export function criarBestiario({ imagemDe, tokens, invocar, usar, rolar, escolhi
     }
     return fazendo.get(m.id);
   }
-  const porNoMapa = (m, ponto, vezes = quantos) => tentar(async () => { const token = await tokenDe(m); for (let i = 0; i < vezes; i++) await invocar(m, token, ponto); }, `${m.nome} não entrou no mapa.`);
+  const porNoMapa = (m, ponto, vezes = quantos) => tentar(async () => { const token = await tokenDe(m); for (let i = 0; i < vezes; i++) await invocar(m, token, ponto, colecoes.visualDe(m, quantosNoMapa(m.id))); }, `${m.nome} não entrou no mapa.`);
 
   async function enviar(e) {
     const [arquivo] = e.target.files;
@@ -53,9 +63,7 @@ export function criarBestiario({ imagemDe, tokens, invocar, usar, rolar, escolhi
       await nuvem.enviarBestiario(lido.monstros, Object.entries(lido.artes ?? {}).map(([id, t]) => [id, base64(t)]), contar);
       const velhas = (monstros ?? []).map((m) => m.arte).filter((id) => id && !Object.hasOwn(lido.artes ?? {}, id));
       receber(lido.monstros);
-      fazendo.clear();
-      // os que já estão nos mapas também ganham a figura nova
-      for (const t of (tokens() ?? []).filter((x) => porId.has(x.monstro))) await nuvem.trocarToken(t.id, dadosDoToken(porId.get(t.monstro)), await figuraDe(porId.get(t.monstro)));
+      await renovarTokens(); // os que já estão nos mapas também ganham a figura nova
       await nuvem.apagarArtes([...new Set(velhas)]);
       aviso(`${lido.monstros.length} monstros prontos para usar.`);
     }, 'O bestiário não foi enviado por inteiro. Envie de novo.');
@@ -70,8 +78,8 @@ export function criarBestiario({ imagemDe, tokens, invocar, usar, rolar, escolhi
     arte(m).then((url) => url && (target.src = url), () => {});
   }), { rootMargin: '200px' });
   function linha(m) {
-    const figura = m.arte ? h('img', { alt: '', draggable: false, 'data-monstro': m.id }) : h('span', { class: 'sem-arte' }, m.nome[0]);
-    if (m.arte) olheiro.observe(figura);
+    const figura = m.arte || naColecao(m) ? h('img', { alt: '', draggable: false, 'data-monstro': m.id }) : h('span', { class: 'sem-arte' }, m.nome[0]);
+    if (figura.tagName === 'IMG') olheiro.observe(figura);
     return h(
       'li',
       {},
@@ -93,8 +101,9 @@ export function criarBestiario({ imagemDe, tokens, invocar, usar, rolar, escolhi
         campo({ rotulo: 'Procurar por nome ou tipo', tipo: 'search', placeholder: 'goblin, morto-vivo…', autocomplete: 'off', ler: () => texto, gravar: (v) => { texto = v; atualizarTela(); } }),
         h('div', { class: 'linha' }, bloco(() => monstros?.length, () => campo({ rotulo: 'Desafio', tipo: 'select', opcoes: [['', 'Todos'], ...niveis(monstros ?? []).map((n) => [n, `ND ${n}`])], ler: () => nd, gravar: (v) => { nd = v; atualizarTela(); } })), campo({ rotulo: 'Quantos', tipo: 'number', min: 1, max: 20, ler: () => quantos, gravar: (v) => (quantos = Math.min(20, Math.max(1, Math.trunc(Number(v)) || 1))) })),
         alternarOculto(),
+        colecoes.painel(),
         botaoEnviar('Trocar bestiário', 'secundario'),
-        bloco(() => buscarMonstros(monstros ?? [], texto, nd).map((m) => m.id), () => {
+        bloco(() => [colecoes.atual()?.id, buscarMonstros(monstros ?? [], texto, nd).map((m) => m.id)], () => {
           const achados = buscarMonstros(monstros ?? [], texto, nd);
           return achados.length ? h('ul', { class: 'monstros' }, achados.map(linha)) : h('p', { class: 'dica' }, 'Nenhum monstro com esse nome.');
         }),
@@ -127,6 +136,7 @@ export function criarBestiario({ imagemDe, tokens, invocar, usar, rolar, escolhi
   return {
     painel: () => [lista(), bloco(() => [vendo, porId.size], () => porId.has(vendo) && h('section', { class: 'ficha-monstro' }, ficha(porId.get(vendo))))],
     monstro: (id) => porId.get(id),
+    colecoes,
     abrir: (id) => { vendo = id; },
     soltar: (id, ponto) => porId.has(id) && porNoMapa(porId.get(id), ponto),
     fechar: () => olheiro.disconnect(),

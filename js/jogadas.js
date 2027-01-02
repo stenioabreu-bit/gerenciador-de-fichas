@@ -14,7 +14,7 @@ const VELHA = 60000; // ms: jogada mais antiga que isso não é mais animada
 const decimal = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
 
 /**
- * mapa = {cena(), pecas() que a pessoa vê, camera, noMapa(ponto), centro(peca) em pixels, figura(id)}.
+ * mapa = {cena(), pecas() que a pessoa vê, camera, noMapa(ponto), centro(peca) em pixels, corpo(peca), figura(id), lado(peca) em pixels}.
  * mesa = {acoesDe(peca), rolarAcao(peca, acao), rolarDano(peca, acao, critico), defesaDe(peca), resistir(peca, atributo) que rola e devolve o total ou null,
  * vidaDe(peca), vidaPublica(peca), aplicarPv(peca, quanto)}.
  */
@@ -40,7 +40,7 @@ export function criarJogadas({ mestre, usuario, semMovimento, mapa, mesa }) {
 
   // ---------- desenho
   const pedirQuadro = () => (quadro ||= requestAnimationFrame(pintar));
-  const lugar = (id) => { const p = peca(id); return p ? mapa.centro(p) : null; };
+  const lugar = (id) => { const p = peca(id); return p ? mapa.corpo(p) : null; };
   const emPixels = ({ x, y, raio, largura, ...forma }) => { const { grade } = mapa.cena(); return { ...forma, largura: largura * grade.tamanho, x: grade.x + x * grade.tamanho, y: grade.y + y * grade.tamanho, raio: raio * grade.tamanho }; };
   function pintar() {
     quadro = 0;
@@ -57,15 +57,17 @@ export function criarJogadas({ mestre, usuario, semMovimento, mapa, mesa }) {
     if (rota) desenharRota(zoom);
     if (mira) desenharMira(zoom);
     const inclinacoes = new Map(ativas.flatMap(({ jogada }) => [jogada.origem, ...jogada.impactos.map((i) => i.alvo)]).map((id) => [id, [0, 0]]));
+    const claroes = new Map();
+    const clarear = (id, forca) => claroes.set(id, Math.max(forca, claroes.get(id) ?? 0));
     const inclinar = (id, dx, dy) => { const s = inclinacoes.get(id); s[0] += dx; s[1] += dy; };
     const agora = performance.now();
     ativas = ativas.filter(({ jogada, inicio }) => {
       c.save();
-      const segue = desenharJogada(c, jogada, agora - inicio, { lugar, ponto: jogada.ponto && emPixels(jogada.ponto), casa: cena.grade.tamanho, zoom, inclinar, parado: semMovimento.matches });
+      const segue = desenharJogada(c, jogada, agora - inicio, { lugar, ponto: jogada.ponto && emPixels(jogada.ponto), casa: cena.grade.tamanho, zoom, inclinar, clarear, parado: semMovimento.matches });
       c.restore();
       return segue;
     });
-    inclinacoes.forEach(([dx, dy], id) => { const f = mapa.figura(id); if (f) f.style.translate = dx || dy ? `${dx * 100}% ${dy * 100}%` : ''; });
+    inclinacoes.forEach(([dx, dy], id) => { const f = mapa.figura(id); if (!f) return; const lado = mapa.lado(id); f.style.translate = dx || dy ? `${dx * lado}px ${dy * lado}px` : ''; f.parentNode.style.setProperty('--clarao', claroes.get(id) ?? 0); });
     if (ativas.length) pedirQuadro();
   }
   function tracar(pontos, cor, zoom, tracejado) {

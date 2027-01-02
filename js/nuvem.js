@@ -171,11 +171,12 @@ const apagarPartes = (colecao, { id, partes }) => Promise.all([...Array(partes).
 const lerCena = (d) => ({ ...d.data(), id: d.id });
 const lerToken = (d) => {
   const { imagem, tipo, ...token } = d.data();
-  return { ...token, id: d.id, imagem: new Blob([imagem.toUint8Array()], { type: tipo }) };
+  const [formato, visual] = tipo.split(';visual='); // token de corpo inteiro: as medidas dele vão junto do tipo da imagem
+  return { ...token, id: d.id, imagem: new Blob([imagem.toUint8Array()], { type: formato }), ...(visual && { visual: JSON.parse(decodeURIComponent(visual)) }) };
 };
 
 /** {cena, hora}: id do mapa que os jogadores estão vendo e hora do dia em minutos; null no que ainda não foi escolhido. */
-export const observarMesa = (avisar, falhar) => onSnapshot(doc(db, 'mesa', 'atual'), (d) => avisar({ cena: d.data()?.cena ?? null, hora: d.data()?.hora ?? null }), falhar);
+export const observarMesa = (avisar, falhar) => onSnapshot(doc(db, 'mesa', 'atual'), (d) => avisar({ cena: d.data()?.cena ?? null, hora: d.data()?.hora ?? null, colecao: d.data()?.colecao ?? '' }), falhar);
 export const mostrarCena = (id) => setDoc(doc(db, 'mesa', 'atual'), { cena: id }, { merge: true });
 export const mudarHora = (hora) => setDoc(doc(db, 'mesa', 'atual'), { hora }, { merge: true });
 
@@ -238,6 +239,36 @@ export async function enviarBestiario(monstros, artes, contar) {
   await lote.commit();
 }
 
+// ---------- coleções de arte para os tokens em pé. A mesa lê cada figura pelo id; a lista, só o mestre.
+/** [{id, nome, artista, fonte, licenca, figuras: {f: {nome, w, h, ...}}, monstros, ajustes}], sem as imagens. */
+export const lerColecoes = async () => (await getDocs(collection(db, 'colecoes'))).docs.map((d) => ({ ...JSON.parse(d.data().json), id: d.id, ajustes: JSON.parse(d.data().ajustes ?? '{}') }));
+/** id é "colecao~figura", com "~c" no fim para as costas e "~r" para o retrato. */
+export const lerFigura = async (id) => {
+  const d = await lerFixo(doc(db, 'figuras', id));
+  return d.exists() ? new Blob([d.data().imagem.toUint8Array()], { type: 'image/webp' }) : null;
+};
+export const guardarFigura = async (id, imagem) => setDoc(doc(db, 'figuras', id), { imagem: Bytes.fromUint8Array(await paraBytes(imagem)) });
+/** imagens = [[id, blob]]. A lista vai por último: sem ela a coleção não aparece. */
+export async function enviarColecao({ id, ajustes = {}, ...dados }, imagens, contar) {
+  for (let i = 0; i < imagens.length; i += 15) {
+    await Promise.all(imagens.slice(i, i + 15).map(([f, imagem]) => guardarFigura(f, imagem)));
+    contar(Math.min(0.97, (i + 15) / imagens.length));
+  }
+  await setDoc(doc(db, 'colecoes', id), { json: JSON.stringify(dados), ajustes: JSON.stringify(ajustes) });
+}
+export const salvarAjustes = (id, ajustes) => updateDoc(doc(db, 'colecoes', id), { ajustes: JSON.stringify(ajustes) });
+export async function apagarColecao(id, figuras) {
+  await deleteDoc(doc(db, 'colecoes', id));
+  await Promise.all(figuras.map((f) => deleteDoc(doc(db, 'figuras', f))));
+}
+export const escolherColecao = (colecao) => setDoc(doc(db, 'mesa', 'atual'), { colecao }, { merge: true });
+/** Troca o visual das peças de monstro em todos os mapas. visualDe(peca) devolve o novo ou null para voltar ao token antigo. */
+export async function vestirPecas(visualDe) {
+  const mapas = await getDocs(collection(db, 'cenas'));
+  const pecas = (await Promise.all(mapas.docs.map((m) => getDocs(collection(m.ref, 'pecas'))))).flatMap((s) => s.docs);
+  await Promise.all(pecas.filter((d) => d.data().monstro).map((d) => updateDoc(d.ref, { visual: visualDe(d.data()) })));
+}
+
 /** Tokens da pessoa; o mestre recebe os da mesa inteira. */
 export const observarTokens = (avisar, falhar) => {
   const todos = collection(db, 'tokens');
@@ -248,8 +279,8 @@ export const lerImagemToken = async (id) => {
   const d = await lerFixo(doc(db, 'tokens', id));
   return d.exists() ? lerToken(d).imagem : null;
 };
-export const criarToken = async (token, imagem) =>
-  addDoc(collection(db, 'tokens'), { ...token, dono: usuario.uid, tipo: imagem.type, imagem: Bytes.fromUint8Array(await paraBytes(imagem)) });
+export const criarToken = async ({ visual, ...token }, imagem) =>
+  addDoc(collection(db, 'tokens'), { ...token, dono: usuario.uid, tipo: imagem.type + (visual ? `;visual=${encodeURIComponent(JSON.stringify(visual))}` : ''), imagem: Bytes.fromUint8Array(await paraBytes(imagem)) });
 export const mudarToken = (id, mudancas) => updateDoc(doc(db, 'tokens', id), mudancas);
 export const apagarToken = (id) => deleteDoc(doc(db, 'tokens', id));
 /** Refaz um token com outra imagem e passa para ele as peças de todos os mapas. Só o mestre. */

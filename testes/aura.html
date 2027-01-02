@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- Confere o desenho de cada efeito, sem abrir a mesa. À esquerda o token deitado, à direita o anel do token em pé. -->
+<meta charset="utf-8" /><title>Efeitos</title>
+<style>body{margin:0;background:#5f7f45;display:grid;grid-template-columns:repeat(7,1fr);font:12px system-ui;color:#fff}div{display:flex;flex-wrap:wrap;justify-content:center}p{width:100%;margin:0;text-align:center}canvas{width:100px;height:100px}canvas:first-of-type{background:radial-gradient(circle,#55443a 47%,transparent 48%)}</style>
+<body><script type="module">
+  import { desenharAura, temDesenho } from '/js/aura.js';
+  import { EFEITOS } from '/js/efeitos.js';
+  const telas = Object.keys(EFEITOS).filter(temDesenho).map((id) => {
+    const caixa = document.createElement('div');
+    const par = [0, 1].map(() => Object.assign(document.createElement('canvas'), { width: 200, height: 200 }));
+    caixa.append(Object.assign(document.createElement('p'), { textContent: id }), ...par);
+    document.body.append(caixa);
+    return [id, par];
+  });
+  const parado = Number(new URLSearchParams(location.search).get('t'));
+  (function animar() { const t = parado || performance.now() / 1000; telas.forEach(([id, par]) => par.forEach((tela, k) => desenharAura(tela, [id], t, Boolean(k)))); if (!parado) requestAnimationFrame(animar); })();
+</script></body>

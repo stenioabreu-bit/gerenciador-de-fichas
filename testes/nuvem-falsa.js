@@ -149,6 +149,26 @@ export async function trocarToken(velho, token, imagem) {
   await apagarToken(velho);
 }
 export const apagarArtes = async () => {};
+// coleções: a do arquivo em privado/ já vem pronta, com as imagens lidas só quando pedidas
+const colecoes = colecao([], 'colecoes');
+const figuras = new Map();
+let daPasta = null;
+const lerPasta = () => (daPasta ??= parametros.has('vazio') ? Promise.resolve(null) : fetch('/privado/colecao-paper-forge.json').then((r) => (r.ok ? r.json() : null)).catch(() => null));
+const semImagens = ({ figuras: f, ...c }) => ({ ajustes: {}, ...c, figuras: Object.fromEntries(Object.entries(f).map(([k, { frente, costas, retrato, ...d }]) => [k, { ...d, costas: Boolean(costas), retrato: Boolean(retrato) }])) });
+export const lerColecoes = async () => { const c = await lerPasta(); return [...(c && !colecoes.ver().some((x) => x.id === c.id) ? [semImagens(c)] : []), ...colecoes.ver()]; };
+export const lerFigura = async (id) => {
+  if (figuras.has(id)) return figuras.get(id);
+  const [c, f, parte] = id.split('~');
+  const pasta = await lerPasta();
+  const texto = pasta?.id === c && pasta.figuras[f]?.[{ c: 'costas', r: 'retrato' }[parte] ?? 'frente'];
+  return texto ? (await fetch(`data:image/webp;base64,${texto}`)).blob() : null;
+};
+export const guardarFigura = async (id, imagem) => { figuras.set(id, imagem); };
+export const enviarColecao = async (c, imagens, contar) => { imagens.forEach(([id, i]) => figuras.set(id, i)); contar(1); await colecoes.mudar((l) => [...l.filter((x) => x.id !== c.id), copia({ ajustes: {}, ...c })]); };
+export const salvarAjustes = async (id, ajustes) => { const c = (await lerColecoes()).find((x) => x.id === id); await colecoes.mudar((l) => [...l.filter((x) => x.id !== id), copia({ ...c, ajustes })]); };
+export const apagarColecao = async (id) => colecoes.mudar((l) => l.filter((x) => x.id !== id));
+export const escolherColecao = (id) => atual.mudar((l) => [{ ...l[0], colecao: id }]);
+export const vestirPecas = (visualDe) => pecas.mudar((l) => l.map((p) => (p.monstro ? { ...p, visual: visualDe(p) } : p)));
 export const apagarToken = (id) => tokens.mudar((l) => l.filter((t) => t.id !== id));
 
 export const lerGifs = async () => gifs.ver().filter((g) => g.dono === usuario.uid);

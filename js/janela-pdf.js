@@ -3,7 +3,7 @@ import { lerFichaPdf } from './leitor-pdf.js';
 import { ATRIBUTOS, calcular, comSinal, normalizarFicha } from './regras.js';
 import { h, janela } from './tela.js';
 
-const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/'; // leitor de PDF da Mozilla, baixado só na primeira vez
+export const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/'; // leitor de PDF da Mozilla, baixado só na primeira vez
 
 async function abrirPdf(arquivo) {
   const pdfjs = await import(`${PDFJS}pdf.min.mjs`).catch(() => { throw new Error('O leitor de PDF não baixou. Confira a conexão e tente de novo.'); });

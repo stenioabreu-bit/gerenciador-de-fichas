@@ -228,7 +228,7 @@ function letreiro(c, { x, y, d }, { resultado, numero }, ms, zoom, parado) {
  * ponto é o da área, {x, y, raio}, já em pixels. inclinar(id, dx, dy) desloca só a figura, em partes do diâmetro.
  * Devolve se a animação continua.
  */
-export function desenharJogada(c, jogada, ms, { lugar, ponto, casa, zoom, inclinar, parado }) {
+export function desenharJogada(c, jogada, ms, { lugar, ponto, casa, zoom, inclinar, clarear, parado }) {
   const { golpe, origem, impactos, semente } = jogada;
   const de = lugar(origem);
   const alvos = impactos.map((i) => ({ ...i, em: lugar(i.alvo) })).filter((i) => i.em);
@@ -240,7 +240,7 @@ export function desenharJogada(c, jogada, ms, { lugar, ponto, casa, zoom, inclin
 
   if (de && !parado) {
     const angulo = Math.atan2(centro.y - de.y, centro.x - de.x);
-    const sai = longe(centro) ? avanco(golpe, ms) : 0;
+    const sai = longe(centro) ? avanco(golpe, ms) * (de.emPe ? 2.6 : 1) : 0; // quem está em pé avança de verdade sobre o alvo
     inclinar(origem, Math.cos(angulo) * sai, Math.sin(angulo) * sai);
   }
   if (ponto) {
@@ -265,7 +265,8 @@ export function desenharJogada(c, jogada, ms, { lugar, ponto, casa, zoom, inclin
     const passou = PASSOU.includes(resultado);
     const desde = ms - impacto;
     if (!parado) {
-      const [tras, lado] = reacao(resultado, golpe, ms, impacto);
+      const [tras, lado] = reacao(resultado, golpe, ms, impacto).map((n) => n * (em.emPe ? 1.8 : 1));
+      if (!passou && golpe !== 'cura' && resultado !== 'bloqueio' && desde >= 0) clarear(alvo, 1.6 * (1 - parte(desde, 0, 200)));
       // quem cura a si mesmo não pode perder a própria inclinação
       if (alvo !== origem) inclinar(alvo, Math.cos(angulo) * tras - Math.sin(angulo) * lado, Math.sin(angulo) * tras + Math.cos(angulo) * lado);
       const desvio = passou ? em.d * 0.55 : 0;
@@ -277,7 +278,7 @@ export function desenharJogada(c, jogada, ms, { lugar, ponto, casa, zoom, inclin
       else if (resultado === 'bloqueio') escudo(c, em, angulo, desde, semente + i);
       else if (!passou) {
         const critico = resultado === 'critico';
-        faiscas(c, em.x, em.y, em.d, angulo, desde, { quantas: critico ? 9 : 3, cor: critico ? '#ffd479' : '#fff3ce', semente: semente + i, abertura: vindo ? 1.6 : TAU });
+        faiscas(c, em.x, em.y, em.d, angulo, desde, { quantas: critico ? 9 : 3, cor: critico ? '#ffd479' : CORES[golpe]?.[1] ?? '#fff3ce', semente: semente + i, abertura: vindo ? 1.6 : TAU });
         if (critico || golpe === 'impacto') anel(c, em.x, em.y, em.d * (0.3 + 0.4 * parte(desde, 0, 260)), critico ? '#ffd479' : '#fff3ce', em.d * 0.05, desde < 0 ? 0 : 1 - parte(desde, 0, 260));
         if (!ponto && deLonge && golpe !== 'flecha') explosao(c, golpe, em.x, em.y, em.d * 0.55, desde, semente + i);
       }

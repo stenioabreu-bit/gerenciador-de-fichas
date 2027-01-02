@@ -1,8 +1,11 @@
-// Criador de tokens: enquadra uma imagem dentro de uma moldura e salva na coleção da mesa.
+// Criador de tokens: enquadra uma imagem dentro de uma moldura, ou a põe em pé, e salva na coleção da mesa.
+import { criarFigura } from './figura.js';
 import { iniciais, limitar } from './grade.js';
 import { abrirImagem, exportar } from './imagem.js';
+import { prepararFigura } from './importar-arte.js';
 import { criarToken } from './nuvem.js';
-import { aviso, campo, h, janela, tentar } from './tela.js';
+import { atualizarTela, aviso, campo, h, janela, tentar } from './tela.js';
+import { guardarVisual, lerVisual, sombraDoSol } from './visual.js';
 
 const LADO = 384;
 const LATAO = '#d9a441';
@@ -84,6 +87,20 @@ function pintar(c, { imagem, nome, moldura, cor, fundo, x, y, zoom }) {
   }
 }
 
+const N = 48;
+/** Transparência de cada ponto da imagem, encolhida para N x N. */
+function transparencia(imagem) {
+  const c = Object.assign(document.createElement('canvas'), { width: N, height: N }).getContext('2d');
+  c.drawImage(imagem, 0, 0, N, N);
+  return c.getImageData(0, 0, N, N).data.filter((_, i) => i % 4 === 3);
+}
+/** Se a pessoa mandou uma figura recortada: a imagem já vem sem fundo e, sem as margens, sobra vazio dentro do oval. Token redondo enche o oval. */
+async function figuraRecortada(original, figura) {
+  const [alfa, recorte] = await Promise.all([transparencia(original), createImageBitmap(figura).then(transparencia)]);
+  const oval = [...recorte].filter((_, i) => Math.hypot((i % N) - N / 2 + 0.5, Math.floor(i / N) - N / 2 + 0.5) < N * 0.46);
+  return [0, N - 1, N * (N - 1), N * N - 1].some((i) => alfa[i] < 20) && oval.filter((v) => v < 40).length > oval.length * 0.08;
+}
+
 /** Token só com as iniciais, para monstro sem ilustração. */
 export async function tokenDeIniciais(nome) {
   const canvas = Object.assign(document.createElement('canvas'), { width: LADO, height: LADO });
@@ -94,7 +111,7 @@ export async function tokenDeIniciais(nome) {
 
 /** fichas = [{id, nome}] a que o token pode ser ligado. */
 export function abrirCriador(fichas) {
-  const token = { imagem: null, ficha: '', nome: '', moldura: 'dupla', cor: CORES[0][0], fundo: '#dde4e1', x: 0, y: 0, zoom: 1 };
+  const token = { imagem: null, ficha: '', nome: '', moldura: 'dupla', cor: CORES[0][0], fundo: '#dde4e1', x: 0, y: 0, zoom: 1, emPe: false, olha: 'direita', figura: null };
   janela(
     'Criar token',
     (fechar) => {
@@ -109,7 +126,25 @@ export function abrirCriador(fichas) {
         mudar({ zoom: limitar(zoom, 0.3, 5) });
         controleZoom.value = token.zoom;
       };
-      const usar = (arquivo) => arquivo && tentar(async () => mudar({ imagem: await abrirImagem(arquivo), x: 0, y: 0 }), '').then(() => aproximar(1));
+      const usar = (arquivo) => arquivo && tentar(async () => {
+        const [imagem, pronta] = await Promise.all([abrirImagem(arquivo), prepararFigura(arquivo)]);
+        if (token.figura) URL.revokeObjectURL(token.figura.url);
+        mudar({ imagem, x: 0, y: 0, figura: pronta && { ...pronta, url: URL.createObjectURL(pronta.imagem) } });
+        mudar({ emPe: Boolean(pronta) && (await figuraRecortada(imagem, pronta.imagem)) }); // dá para trocar no campo Formato
+        aproximar(1);
+        mostrarEmPe();
+      }, '');
+
+      const figura = criarFigura('previa', (url) => Promise.resolve(url));
+      const lugar = h('span', { class: 'figura' }, figura.corpos);
+      const casa = 104;
+      const peca = h('span', { class: 'peca em-pe', style: `left:calc(50% - ${casa / 2}px);bottom:${casa * 0.35}px;width:${casa}px;height:${casa}px` }, figura.partes, h('span', { class: 'alca' }), lugar);
+      const visual = () => lerVisual({ f: '', w: token.figura.w, h: token.figura.h, olha: token.olha });
+      const mostrarEmPe = () => {
+        if (token.emPe && token.figura) figura.atualizar(peca, lugar, { tamanho: 1, olhar: 'd', ficha: token.ficha }, visual(), { casa, luz: sombraDoSol(900), lugar: {}, proprio: token.figura.url });
+        peca.hidden = !token.figura;
+        atualizarTela();
+      };
 
       // um dedo move a imagem; dois aproximam
       const dedos = new Map();
@@ -151,17 +186,19 @@ export function abrirCriador(fichas) {
         botao.disabled = true;
         const nome = token.nome.trim();
         await tentar(async () => {
-          await criarToken({ nome, tamanho: 1, ...(token.ficha && { ficha: token.ficha }) }, await exportar(canvas, 'image/png'));
+          if (token.emPe && !token.figura) throw new Error('Escolha a imagem de corpo inteiro.');
+          await criarToken({ nome, tamanho: 1, ...(token.ficha && { ficha: token.ficha }), ...(token.emPe && { visual: guardarVisual(visual()) }) }, token.emPe ? token.figura.imagem : await exportar(canvas, 'image/png'));
           aviso(`Token ${nome} salvo.`);
           fechar();
         }, 'O token não foi salvo.');
         botao.disabled = false;
       };
-      const baixar = () => h('a', { href: canvas.toDataURL('image/png'), download: `${token.nome.trim() || 'token'}.png` }).click();
+      const baixar = () => h('a', { href: token.emPe && token.figura ? token.figura.url : canvas.toDataURL('image/png'), download: `${token.nome.trim() || 'token'}.png` }).click();
 
       const ligar = (id) => {
         const nome = token.nome.trim() || fichas.find((f) => f.id === id)?.nome.slice(0, 60) || '';
         mudar({ ficha: id, nome });
+        mostrarEmPe();
         campoNome.querySelector('input').value = nome;
       };
       const campoNome = campo({ rotulo: 'Nome', required: true, maxLength: 60, autocomplete: 'off', placeholder: 'Goblin', ler: () => token.nome, gravar: (nome) => mudar({ nome }) });
@@ -169,17 +206,21 @@ export function abrirCriador(fichas) {
       const forma = h(
         'form',
         { class: 'criador', onsubmit: salvar },
-        h('div', { class: 'previa' }, canvas, h('label', { class: 'campo' }, h('span', {}, 'Aproximar'), controleZoom)),
+        h('div', { class: 'previa', hidden: () => token.emPe }, canvas, h('label', { class: 'campo' }, h('span', {}, 'Aproximar'), controleZoom)),
+        h('div', { class: 'previa', hidden: () => !token.emPe }, h('div', { class: 'previa-em-pe', style: `--casa:${casa}px;--zoom:1` }, h('div', { class: 'pecas' }, peca)), h('p', { class: 'dica' }, 'O tamanho muda no mapa, puxando o canto do token.')),
         h(
           'div',
           { class: 'opcoes-token' },
           h('label', { class: 'campo' }, h('span', {}, 'Imagem (ou cole com Ctrl+V)'), h('input', { type: 'file', accept: 'image/*', onchange: (e) => usar(e.target.files[0]) })),
           fichas.length > 0 && campo({ rotulo: 'Ligar à ficha', tipo: 'select', opcoes: [['', 'Nenhuma'], ...fichas.map((f) => [f.id, f.nome])], ler: () => token.ficha, gravar: ligar }),
           campoNome,
+          campo({ rotulo: 'Formato', tipo: 'select', opcoes: [['', 'Redondo, deitado no mapa'], ['em-pe', 'Corpo inteiro, em pé']], ler: () => (token.emPe ? 'em-pe' : ''), gravar: (v) => { token.emPe = v === 'em-pe'; mostrarEmPe(); } }),
+          h('div', { class: 'opcoes-token', hidden: () => !token.emPe }, campo({ rotulo: 'Na arte, olha para a', tipo: 'select', opcoes: [['direita', 'Direita'], ['esquerda', 'Esquerda']], ler: () => token.olha, gravar: (olha) => { token.olha = olha; mostrarEmPe(); } }), h('p', { class: 'dica' }, 'Use um PNG sem fundo. Fundo liso sai sozinho.')),
+          h('div', { class: 'opcoes-token', hidden: () => token.emPe },
           campo({ rotulo: 'Moldura', tipo: 'select', opcoes: MOLDURAS, ler: () => token.moldura, gravar: (moldura) => mudar({ moldura }) }),
           h('div', { class: 'campo' }, h('span', {}, 'Cor da moldura'), amostras),
           campo({ rotulo: 'Cor do fundo', tipo: 'color', ler: () => token.fundo, gravar: (fundo) => mudar({ fundo }) }),
-          h('p', { class: 'dica' }, 'Sem imagem, o token mostra as iniciais do nome.'),
+          h('p', { class: 'dica' }, 'Sem imagem, o token mostra as iniciais do nome.')),
           h('div', { class: 'acoes' }, h('button', { class: 'principal' }, 'Salvar token'), h('button', { type: 'button', class: 'secundario', onclick: baixar }, 'Baixar PNG')),
         ),
       );

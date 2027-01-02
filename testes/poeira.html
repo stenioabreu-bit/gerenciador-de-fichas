@@ -1,0 +1,15 @@
+<!doctype html>
+<!-- Confere os quadros da poeira de cada chão, sem abrir a mesa. ?chao=agua mostra um só, maior. -->
+<meta charset="utf-8" /><title>Poeira</title>
+<body style="margin:0;background:#8b7a52"><script type="module">
+  import { TERRENOS, levantarPo } from '/js/poeira.js';
+  const so = new URLSearchParams(location.search).get('chao');
+  if (so === 'agua') document.body.style.background = '#3f7f93';
+  for (const id of so ? [so, so, so] : Object.keys(TERRENOS).filter(Boolean)) {
+    const el = document.createElement('div'); levantarPo(el, { x: 0, y: 0, largura: 10, terreno: id, ordem: 1 });
+    const src = el.firstChild.style.backgroundImage.slice(5, -2);
+    for (const parte of so ? [0, 1] : [0]) {
+      const faixa = document.createElement('div'); faixa.style.cssText = `width:1440px;height:${so ? 192 : 96}px;background:url("${src}") ${-parte * 1440}px 0 / ${so ? 2880 : 1440}px 100% no-repeat`; document.body.append(faixa);
+    }
+  }
+</script></body>

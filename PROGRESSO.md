@@ -7,6 +7,7 @@ Para demonstrar: `node ferramentas/servir.mjs 5178 --sem-firebase` e abrir `http
 | Arraste, mira e golpes | Pronta | `js/jogadas.js`, `js/golpes.js`, `js/acoes.js`, `js/tabletop.js` |
 | Ações da ficha e manuais | Pronta | `js/acoes.js`, `js/ficha.js` (golpe e alcance por ataque) |
 | Resolução automática | Pronta: CA, resistência, alcance e desfazer. Sem CA ou CD, aparece um cartão | `js/jogadas.js`, `js/acoes.js` |
+| Tokens em pé (2.5D) | Prontos; ver `TOKENS_2_5D.md` | `js/figura.js`, `js/visual.js`, `js/colecoes.js`, `js/camadas.js`, `js/editor-token.js` |
 | Bestiário | Pronto: 428 monstros com figura recortada | `js/bestiario.js`, `js/painel-bestiario.js`; extração em `privado/` |
 | Clima e luz da hora | Prontos; o som foi retirado a pedido | `js/ambiente.js` |
 | Paredes, visão e eventos | Retirados a pedido | — |

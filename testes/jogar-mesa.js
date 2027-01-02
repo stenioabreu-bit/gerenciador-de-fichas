@@ -57,3 +57,12 @@ export async function resolver(resultado, dano, rotulo = 'Resolver') {
   await esperar(500);
   return { visto, sobrou: telas.map(pintados) };
 }
+/** Troca a coleção da campanha e cria peças em pé: [[id do monstro, x, y, extras]]. */
+export async function emPe(lista, colecao = 'paper-forge', cena = 'porto') {
+  const nuvem = await mestre.eval('import("/js/nuvem.js")');
+  const { visualDoMonstro } = await mestre.eval('import("/js/visual.js")');
+  const c = (await nuvem.lerColecoes()).find((x) => x.id === colecao);
+  const monstros = await nuvem.lerBestiario();
+  await nuvem.escolherColecao(colecao);
+  await mestre.nuvemFalsa.pecas.mudar((l) => [...l, ...lista.map(([id, x, y, extras], i) => { const m = monstros.find((k) => k.id === id); return { id: `m${i}-${id}`, cena, token: 't-guarda', dono: 'mestre', nome: m.nome, monstro: id, tamanho: m.tamanho, pv: m.pv, pvMaximo: m.pv, oculta: false, x, y, visual: visualDoMonstro(c, m, i), ...extras }; })]);
+}

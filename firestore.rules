@@ -90,7 +90,7 @@ service cloud.firestore {
           && (mestre() || (request.resource.data.dono == request.auth.uid && request.resource.data.oculta == false));
         allow update: if membro() && pecaValida(request.resource.data)
           && (mestre() || (resource.data.dono == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x', 'y', 'nome', 'tamanho', 'ficha', 'iniciativa', 'pv', 'pvMaximo', 'efeitos'])));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['x', 'y', 'nome', 'tamanho', 'ficha', 'iniciativa', 'pv', 'pvMaximo', 'efeitos', 'olhar'])));
         allow delete: if membro() && (resource.data.dono == request.auth.uid || mestre());
       }
 
@@ -126,7 +126,8 @@ service cloud.firestore {
     function numeroOuNada(p, chave) { return p.get(chave, null) == null || p.get(chave, null) is number; }
     // iniciativa: em combate; pv e pvMaximo: só de peça sem ficha.
     function pecaValida(p) {
-      return p.keys().hasOnly(['token', 'dono', 'nome', 'x', 'y', 'tamanho', 'oculta', 'ficha', 'iniciativa', 'pv', 'pvMaximo', 'efeitos', 'monstro', 'ca'])
+      return p.keys().hasOnly(['token', 'dono', 'nome', 'x', 'y', 'tamanho', 'oculta', 'ficha', 'iniciativa', 'pv', 'pvMaximo', 'efeitos', 'monstro', 'ca', 'visual', 'olhar'])
+        && (p.get('visual', null) == null || (p.visual is map && p.visual.size() <= 24)) && p.get('olhar', '') is string && p.get('olhar', '').size() <= 2
         && p.get('monstro', '') is string && numeroOuNada(p, 'ca')
         && p.get('efeitos', []) is list && p.get('efeitos', []).size() <= 40
         && p.get('ficha', '') is string && numeroOuNada(p, 'iniciativa') && numeroOuNada(p, 'pv') && numeroOuNada(p, 'pvMaximo')
@@ -176,6 +177,14 @@ service cloud.firestore {
     }
     match /artes/{id} {
       allow read, write: if mestre();
+    }
+    // Arte dos tokens em pé: a lista de cada coleção é do mestre; a mesa lê só a figura que já conhece pelo id.
+    match /colecoes/{id} {
+      allow read, write: if mestre();
+    }
+    match /figuras/{id} {
+      allow get: if membro();
+      allow list, write: if mestre();
     }
 
     // Conteúdo do Livro do Jogador: só a mesa lê, só o mestre envia.
