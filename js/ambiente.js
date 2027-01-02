@@ -1,5 +1,4 @@
 // Hora do dia e clima do tabletop: a cor da luz no mapa e o que cai ou flutua sobre ele.
-import { trovejar } from './som.js';
 
 export const MEIO_DIA = 720;
 const DIA = 1440; // as horas são guardadas em minutos desde a meia-noite
@@ -61,17 +60,10 @@ export const CENARIOS = {
 // ---------- clima
 // A posição de cada grão sai só do relógio e do seu sorteio, então não há estado para atualizar a cada quadro.
 const MAX_GRAOS = 450;
-/** Baixa desenha um terço dos grãos; fica guardada neste navegador. */
-let qualidade = globalThis.localStorage?.getItem('qualidade') ?? 'alta';
-export const lerQualidade = () => qualidade;
-export function mudarQualidade(nova) {
-  qualidade = nova;
-  localStorage.setItem('qualidade', nova);
-}
 let graos; // [[0..1, 0..1, 0..1, 0..1]]
 const sortear = (quantos) => {
   graos ??= Array.from({ length: MAX_GRAOS }, () => Array.from({ length: 4 }, Math.random));
-  return graos.slice(0, Math.ceil(quantos * (qualidade === 'baixa' ? 0.33 : 1)));
+  return graos.slice(0, Math.ceil(quantos));
 };
 
 const manchas = new Map();
@@ -125,18 +117,12 @@ function chover(q, { cada, queda, vento }) {
   }
 }
 
-let ultimoTrovao = -1;
 /** Como a hora vem do relógio, o relâmpago cai na mesma hora para a mesa inteira. */
 function relampejar({ c, largura, altura, t }) {
   const vez = Math.floor(t / 8);
   const sorte = resto(Math.sin(vez * 12.9898) * 43758.5453, 1);
   const desde = t - vez * 8 - sorte * 6;
   if (sorte < 0.25 || desde < 0) return;
-  if (vez !== ultimoTrovao) {
-    ultimoTrovao = vez;
-    if (desde < 1) trovejar();
-  }
-  if (localStorage.getItem('flashes') === 'nao') return;
   c.globalAlpha = 0.4 * Math.max(0, 1 - desde / 0.12, desde > 0.2 ? 1 - (desde - 0.2) / 0.5 : 0);
   c.fillStyle = '#dfe8ff';
   c.fillRect(0, 0, largura, altura);

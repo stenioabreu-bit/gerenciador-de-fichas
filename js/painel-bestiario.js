@@ -26,13 +26,14 @@ export function criarBestiario({ imagemDe, tokens, invocar, usar, rolar, escolhi
   carregar();
 
   const arte = (m) => imagemDe(`arte ${m.arte}`, () => nuvem.lerArte(m.arte));
+  const figuraDe = async (m) => (m.arte && (await nuvem.lerArte(m.arte))) || tokenDeIniciais(m.nome);
+  const dadosDoToken = (m) => ({ nome: m.nome.slice(0, 100), tamanho: m.tamanho, monstro: m.id });
   async function tokenDe(m) {
     const pronto = tokens()?.find((t) => t.monstro === m.id);
     if (pronto) return pronto;
     if (!fazendo.has(m.id)) {
       fazendo.set(m.id, (async () => {
-        const imagem = (m.arte && (await nuvem.lerArte(m.arte))) || (await tokenDeIniciais(m.nome));
-        const { id } = await nuvem.criarToken({ nome: m.nome.slice(0, 100), tamanho: m.tamanho, monstro: m.id }, imagem);
+        const { id } = await nuvem.criarToken(dadosDoToken(m), await figuraDe(m));
         return { id, nome: m.nome, tamanho: m.tamanho, monstro: m.id };
       })().catch((erro) => { fazendo.delete(m.id); throw erro; }));
     }
@@ -50,7 +51,12 @@ export function criarBestiario({ imagemDe, tokens, invocar, usar, rolar, escolhi
       const lido = JSON.parse(await arquivo.text());
       if (!Array.isArray(lido.monstros) || !lido.monstros.length) throw new Error('Este arquivo não é o bestiário.');
       await nuvem.enviarBestiario(lido.monstros, Object.entries(lido.artes ?? {}).map(([id, t]) => [id, base64(t)]), contar);
+      const velhas = (monstros ?? []).map((m) => m.arte).filter((id) => id && !Object.hasOwn(lido.artes ?? {}, id));
       receber(lido.monstros);
+      fazendo.clear();
+      // os que já estão nos mapas também ganham a figura nova
+      for (const t of (tokens() ?? []).filter((x) => porId.has(x.monstro))) await nuvem.trocarToken(t.id, dadosDoToken(porId.get(t.monstro)), await figuraDe(porId.get(t.monstro)));
+      await nuvem.apagarArtes([...new Set(velhas)]);
       aviso(`${lido.monstros.length} monstros prontos para usar.`);
     }, 'O bestiário não foi enviado por inteiro. Envie de novo.');
     enviando = '';
@@ -73,19 +79,21 @@ export function criarBestiario({ imagemDe, tokens, invocar, usar, rolar, escolhi
       h('button', { type: 'button', class: 'link', 'aria-label': `Ver a ficha de ${m.nome}`, onclick: () => { vendo = m.id; atualizarTela(); } }, 'Ficha'),
     );
   }
+  const botaoEnviar = (texto, classe) => h('label', { class: `${classe} arquivo` }, () => enviando || texto, h('input', { type: 'file', accept: '.json,application/json', disabled: () => Boolean(enviando), onchange: enviar }));
   const lista = () =>
     h(
       'section',
       { hidden: () => Boolean(vendo) },
       h('h3', {}, 'Bestiário'),
       h('p', { class: 'dica', hidden: () => monstros !== null }, 'Carregando os monstros…'),
-      h('div', { class: 'enviar-bestiario', hidden: () => monstros?.length !== 0 }, h('p', { class: 'dica' }, 'Envie uma vez o arquivo bestiario.json. Ele fica no banco da mesa, fora do site, e só o mestre lê.'), h('label', { class: 'principal arquivo' }, () => enviando || 'Enviar bestiário', h('input', { type: 'file', accept: '.json,application/json', disabled: () => Boolean(enviando), onchange: enviar }))),
+      h('div', { class: 'enviar-bestiario', hidden: () => monstros?.length !== 0 }, h('p', { class: 'dica' }, 'Envie uma vez o arquivo bestiario.json. Ele fica no banco da mesa, fora do site, e só o mestre lê.'), botaoEnviar('Enviar bestiário', 'principal')),
       h(
         'div',
         { hidden: () => !monstros?.length },
         campo({ rotulo: 'Procurar por nome ou tipo', tipo: 'search', placeholder: 'goblin, morto-vivo…', autocomplete: 'off', ler: () => texto, gravar: (v) => { texto = v; atualizarTela(); } }),
         h('div', { class: 'linha' }, bloco(() => monstros?.length, () => campo({ rotulo: 'Desafio', tipo: 'select', opcoes: [['', 'Todos'], ...niveis(monstros ?? []).map((n) => [n, `ND ${n}`])], ler: () => nd, gravar: (v) => { nd = v; atualizarTela(); } })), campo({ rotulo: 'Quantos', tipo: 'number', min: 1, max: 20, ler: () => quantos, gravar: (v) => (quantos = Math.min(20, Math.max(1, Math.trunc(Number(v)) || 1))) })),
         alternarOculto(),
+        botaoEnviar('Trocar bestiário', 'secundario'),
         bloco(() => buscarMonstros(monstros ?? [], texto, nd).map((m) => m.id), () => {
           const achados = buscarMonstros(monstros ?? [], texto, nd);
           return achados.length ? h('ul', { class: 'monstros' }, achados.map(linha)) : h('p', { class: 'dica' }, 'Nenhum monstro com esse nome.');
@@ -120,7 +128,7 @@ export function criarBestiario({ imagemDe, tokens, invocar, usar, rolar, escolhi
     painel: () => [lista(), bloco(() => [vendo, porId.size], () => porId.has(vendo) && h('section', { class: 'ficha-monstro' }, ficha(porId.get(vendo))))],
     monstro: (id) => porId.get(id),
     abrir: (id) => { vendo = id; },
-    soltar: (id, ponto) => porId.has(id) && porNoMapa(porId.get(id), ponto, 1),
+    soltar: (id, ponto) => porId.has(id) && porNoMapa(porId.get(id), ponto),
     fechar: () => olheiro.disconnect(),
   };
 }

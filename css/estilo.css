@@ -659,6 +659,12 @@ summary:has(.para-chat) {
   font-size: 0.95rem;
   font-weight: 500;
 }
+.leitura-pdf > * + * {
+  margin-top: 1rem;
+}
+ul.conferir {
+  padding-left: 2rem;
+}
 .conferir > span {
   flex: 1 1 16rem;
 }
@@ -749,6 +755,20 @@ summary:has(.para-chat) {
 }
 
 /* habilidade ou magia com o que o texto manda rolar logo abaixo */
+.fixar {
+  min-height: 2rem;
+  margin-left: auto;
+  padding: 0 0.6rem;
+  border: 1.5px solid var(--linha);
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font-size: 0.875rem;
+}
+.fixar[aria-pressed='true'] {
+  border-color: var(--latao);
+  color: var(--latao);
+}
 .rolavel {
   border-bottom: 1.5px solid var(--linha);
 }
@@ -1497,26 +1517,6 @@ summary:has(.para-chat) {
 }
 .menu-peca button:is(:hover, :focus-visible) {
   background: var(--realce);
-}
-.som {
-  left: 0.75rem;
-  bottom: 0.75rem;
-  max-width: 14rem;
-  border-radius: 4px;
-  background: var(--folha);
-}
-.som > summary {
-  display: flex;
-  align-items: center;
-  min-height: 2.5rem;
-  padding: 0 0.75rem;
-  font-weight: 700;
-}
-.som[open] {
-  padding-bottom: 0.6rem;
-}
-.som > :not(summary) {
-  margin-inline: 0.75rem;
 }
 .destino span {
   position: absolute;
@@ -2339,6 +2339,8 @@ body:has(.abrir-chat:not([hidden])) .painel {
   place-items: center;
   width: 3rem;
   height: 3rem;
+}
+.monstro .sem-arte {
   border-radius: 50%;
   background: var(--realce);
   font: 700 1.5rem/1 var(--titulo);

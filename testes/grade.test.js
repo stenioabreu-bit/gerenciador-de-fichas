@@ -29,8 +29,13 @@ test('distância em metros, diagonal igual a reta', () => {
 
 test('peça nova vai para uma casa livre', () => {
   assert.deepEqual(casaLivre(cena, [], { x: 3, y: 1 }, 1), { x: 3, y: 1 });
-  assert.deepEqual(casaLivre(cena, [{ x: 3, y: 1, tamanho: 2 }], { x: 3, y: 1 }, 1), { x: 5, y: 1 });
+  assert.deepEqual(casaLivre(cena, [{ x: 3, y: 1, tamanho: 2 }], { x: 3, y: 1 }, 1), { x: 3, y: 0 });
   assert.deepEqual(casaLivre(cena, [{ x: 9, y: 0, tamanho: 1 }], { x: 9, y: 0 }, 1), { x: 9, y: 1 });
+  // várias de uma vez no canto de baixo não se empilham
+  const grupo = [];
+  const canto = { x: Math.floor(cena.largura / cena.grade.tamanho) - 2, y: Math.floor(cena.altura / cena.grade.tamanho) - 2 };
+  for (let i = 0; i < 5; i++) grupo.push({ ...casaLivre(cena, grupo, canto, 1), tamanho: 1 });
+  assert.equal(new Set(grupo.map(({ x, y }) => `${x},${y}`)).size, 5);
 });
 
 test('nomes repetidos ganham número', () => {

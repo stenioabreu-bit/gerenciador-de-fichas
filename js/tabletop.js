@@ -1,5 +1,5 @@
 // Tabletop: o mestre põe um mapa na mesa e todos veem as peças se moverem ao vivo.
-import { CENARIOS, CLIMAS, MEIO_DIA, ateHora, brilhoDosTokens, corDoCeu, corDoMapa, criarClima, formatarHora, horaCerta, lerHora, lerQualidade, mudarQualidade } from './ambiente.js';
+import { CENARIOS, CLIMAS, MEIO_DIA, ateHora, brilhoDosTokens, corDoCeu, corDoMapa, criarClima, formatarHora, horaCerta, lerHora } from './ambiente.js';
 import { emCombate, lerPv, naOrdem, novoPv, passarVez } from './combate.js';
 import { desenharAura } from './aura.js';
 import { EFEITOS, desenhosDe, efeitosDe, iconeEfeito } from './efeitos.js';
@@ -10,7 +10,6 @@ import { criarJogadas } from './jogadas.js';
 import * as nuvem from './nuvem.js';
 import { criarBestiario } from './painel-bestiario.js';
 import { ATRIBUTOS, modificador } from './regras.js';
-import { CANAIS, ambientar, desligarSom, ligarSom, mudarVolume, somLigado, tocarClique, volumeDe } from './som.js';
 import { abrirCriador } from './token.js';
 import { atualizarTela, aviso, bloco, campo, h, tentar, vivo } from './tela.js';
 
@@ -23,11 +22,11 @@ const decimal = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
 
 /**
  * fichas() devolve [{id, nome, dono, donoNome}] das que a pessoa pode abrir. abrirFicha(id), publicarVida(id),
- * mudarPv(id, mudanca), rolarIniciativa(peca, secreta, modificador), acoesDe(peca), rolarAcao(peca, acao), defesaDe(id),
+ * mudarPv(id, mudanca), rolarIniciativa(peca, secreta, modificador), acoesDe(peca), rolarAcao(peca, acao), rolarDano(peca, acao, critico), defesaDe(id),
  * salvaguardaDe(id, atributo), deslocamentoDe(id) e rolarTeste(nome, bonus, opcoes) ficam com quem conhece as fichas.
  * Devolve {tela, fechar, rolarPelaFicha}.
  */
-export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVida, mudarPv, rolarIniciativa, acoesDe: acoesDaFichaDe, rolarAcao, defesaDe, salvaguardaDe, deslocamentoDe, rolarTeste }) {
+export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVida, mudarPv, rolarIniciativa, acoesDe: acoesDaFichaDe, rolarAcao, rolarDano, defesaDe, salvaguardaDe, deslocamentoDe, rolarTeste }) {
   const falhou = (erro) => tentar(() => Promise.reject(erro), 'O tabletop não carregou.');
   let cenas = null; // o jogador só tem a que está na mesa
   let naMesa; // id do mapa que os jogadores veem; undefined enquanto carrega
@@ -244,7 +243,6 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
     }
     pintarHora();
     mudarClima(cena()?.clima);
-    ambientar(cena()?.clima);
   }
   function mudarHora(nova) {
     hora = horaCerta(nova);
@@ -335,11 +333,6 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
     const { x, y } = emPixels(casaDe(p));
     return { x: x + (p.tamanho * lado) / 2, y: y + (p.tamanho * lado) / 2, d: p.tamanho * lado };
   };
-  /** De onde a pessoa escuta: o personagem dela ou, sem um, o centro da tela. */
-  const ouvido = () => {
-    const minha = peca(escolhida) ?? (!mestre && pecas.find(podeMover));
-    return minha ? centroDe(minha) : noMapa({ x: palco.clientWidth / 2, y: palco.clientHeight / 2 });
-  };
   // ---------- bestiário
   const bestiario = mestre ? criarBestiario({
     imagemDe,
@@ -369,11 +362,11 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       camera,
       centro: centroDe,
       figura: (id) => nos.get(id)?.figura,
-      ouvido,
     },
     mesa: {
       acoesDe,
       rolarAcao,
+      rolarDano,
       defesaDe: (p) => (p.ficha ? defesaDe(p.ficha) : p.ca ?? monstroDe(p)?.ca),
       resistir,
       vidaDe: (p) => vidaDe(p),
@@ -862,22 +855,6 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       h('button', { type: 'button', onclick: enquadrar }, 'Ver tudo'),
     );
 
-  const som = () =>
-    h(
-      'details',
-      { class: 'som flutuante', hidden: () => !cena() },
-      h('summary', {}, () => (somLigado() ? 'Som e efeitos' : 'Som desligado')),
-      h('button', { type: 'button', class: 'secundario', onclick: async () => {
-        await tentar(() => (somLigado() ? desligarSom() : ligarSom()), 'O som não ligou.');
-        tocarClique();
-        atualizarTela();
-      } }, () => (somLigado() ? 'Desligar som' : 'Ativar som')),
-      Object.entries(CANAIS).map(([canal, rotulo]) => campo({ rotulo, tipo: 'range', min: 0, max: 1, step: 0.05, ler: () => volumeDe(canal), gravar: (v) => mudarVolume(canal, v) })),
-      campo({ rotulo: 'Clarões e relâmpagos', tipo: 'checkbox', ler: () => localStorage.getItem('flashes') !== 'nao', gravar: (sim) => localStorage.setItem('flashes', sim ? 'sim' : 'nao') }),
-      campo({ rotulo: 'Clima', tipo: 'select', opcoes: [['alta', 'Completo'], ['baixa', 'Leve, para aparelho lento']], ler: lerQualidade, gravar: mudarQualidade }),
-    );
-
-  /** Ações da peça escolhida. Redesenha quando a ficha dela muda. */
   const barraAcoes = () =>
     bloco(() => { const p = peca(escolhida); return p ? [p.id, p.nome, acoesDe(p)] : null; }, () => { const p = peca(escolhida); return p && jogadas.botoes(p); }, { class: 'linha-acoes' });
 
@@ -1043,7 +1020,7 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       vivo(desenharMapa);
       vivo(desenharPecas);
       vivo(desenharHora);
-      palco.replaceChildren(plano, telaClima, h('p', { class: 'situacao', hidden: () => !situacao() }, situacao), jogadas.canvas, relogio(), zoom(), som(), h('div', { class: 'barra-peca flutuante', hidden: () => !peca(escolhida) || jogadas.mirando() }, barraAcoes(), barraPeca()), ...jogadas.painel().filter(Boolean), menu);
+      palco.replaceChildren(plano, telaClima, h('p', { class: 'situacao', hidden: () => !situacao() }, situacao), jogadas.canvas, relogio(), zoom(), h('div', { class: 'barra-peca flutuante', hidden: () => !peca(escolhida) || jogadas.mirando() }, barraAcoes(), barraPeca()), ...jogadas.painel().filter(Boolean), menu);
       return [barra(), h('div', { class: 'mesa-tabletop' }, palco, h('aside', { class: 'painel', hidden: () => !painel }, h('div', { hidden: () => painel !== 'combate' }, listaDeCombate()), h('div', { hidden: () => painel !== 'tokens' }, colecao(), mestre && ajustesDoMapa()), mestre && h('div', { hidden: () => painel !== 'bestiario' }, bestiario.painel())))];
     },
     rolarPelaFicha,
@@ -1054,7 +1031,6 @@ export function abrirTabletop({ mestre, usuario, fichas, abrirFicha, publicarVid
       jogadas.fechar();
       bestiario?.fechar();
       mudarClima(null);
-      ambientar(null);
       [...paradas, ...pararCena].forEach((f) => f());
       tamanhoDoPalco.disconnect();
       imagens.forEach((espera) => espera.then((url) => url && URL.revokeObjectURL(url), () => {}));

@@ -1,22 +1,21 @@
 // Ações no mapa: a mira, o pedido do jogador, a resolução do mestre e a camada que anima os golpes.
-// O jogador declara e rola. O navegador do mestre compara com a CA ou rola a resistência e muda os PV; só quando falta
+// O jogador declara e rola o ataque. O navegador do mestre compara com a CA, rola o dano se acertou e muda os PV, ou rola
+// a resistência; só quando falta
 // um desses números aparece um cartão para o mestre decidir.
-import { GOLPES, RESULTADOS, acaoManual, criarMemoria, metrosAte, naArea, numeroDo, paraMesa, resultadoDoTeste, resultadoProvavel } from './acoes.js';
-import { contornarArea, desenharJogada, momentoDoImpacto } from './golpes.js';
+import { GOLPES, RESULTADOS, SEM_DANO, criarMemoria, metrosAte, naArea, numeroDo, paraMesa, resultadoDoTeste, resultadoProvavel } from './acoes.js';
+import { contornarArea, desenharJogada } from './golpes.js';
 import { METROS_POR_CASA } from './grade.js';
 import * as nuvem from './nuvem.js';
-import { tocarClique, tocarGolpe } from './som.js';
 import { atualizarTela, aviso, bloco, h, tentar } from './tela.js';
 
 const ESQUECIDO = 300000; // ms: pedido mais antigo que isso espera o mestre olhar
 const DESFAZER = 12000; // ms
 const VELHA = 60000; // ms: jogada mais antiga que isso não é mais animada
-const MANUAIS = [...Object.keys(GOLPES).map((g) => acaoManual(g)), acaoManual('fogo', 6), acaoManual('magia', 3)];
 const decimal = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
 
 /**
- * mapa = {cena(), pecas() que a pessoa vê, ve(ponto em casas), ouvido(), camera, noMapa(ponto), centro(peca) em pixels, figura(id)}.
- * mesa = {acoesDe(peca), rolarAcao(peca, acao), defesaDe(peca), resistir(peca, atributo) que rola e devolve o total ou null,
+ * mapa = {cena(), pecas() que a pessoa vê, camera, noMapa(ponto), centro(peca) em pixels, figura(id)}.
+ * mesa = {acoesDe(peca), rolarAcao(peca, acao), rolarDano(peca, acao, critico), defesaDe(peca), resistir(peca, atributo) que rola e devolve o total ou null,
  * vidaDe(peca), vidaPublica(peca), aplicarPv(peca, quanto)}.
  */
 export function criarJogadas({ mestre, usuario, semMovimento, mapa, mesa }) {
@@ -153,7 +152,6 @@ export function criarJogadas({ mestre, usuario, semMovimento, mapa, mesa }) {
   }
   function mirar(origem, acao) {
     mira = { acao, origem: origem.id, ponto: null, alvo: null };
-    tocarClique();
     pedirQuadro();
     atualizarTela();
   }
@@ -206,7 +204,6 @@ export function criarJogadas({ mestre, usuario, semMovimento, mapa, mesa }) {
       metade: Boolean(acao.metade),
     };
     mira = null;
-    tocarClique();
     if (mestre) { minhas = [...minhas, jogada]; processar(); }
     else tentar(() => nuvem.publicarJogada(mapa.cena().id, jogada), 'O pedido não chegou ao mestre.');
     pedirQuadro();
@@ -225,8 +222,10 @@ export function criarJogadas({ mestre, usuario, semMovimento, mapa, mesa }) {
     if (j.total !== null) { const sem = alvos.find((p) => !Number.isFinite(mesa.defesaDe(p))); return sem ? `${sem.nome} está sem CA` : ''; }
     return Number.isFinite(j.cd) && j.atributo ? '' : 'Sem CD para o teste';
   };
+  /** Ação do pedido, lida de quem atacou: o dano dos ataques só é rolado depois do acerto. */
+  const acaoDoAtaque = (j) => { const origem = j.total !== null && peca(j.origem); return origem && mesa.acoesDe(origem).find((a) => a.nome === j.nome && a.bonus !== null); };
   /** O número já apareceu no chat quando quem rolou não está oculto. */
-  const numeroPublico = (j) => { const origem = peca(j.origem); return Boolean((j.dano !== null && origem && !origem.oculta) || (j.impactos.length && j.impactos.every((i) => peca(i.alvo) && mesa.vidaPublica(peca(i.alvo))))); };
+  const numeroPublico = (j) => { const origem = peca(j.origem); return Boolean(((j.dano !== null || acaoDoAtaque(j)?.expressao) && origem && !origem.oculta) || (j.impactos.length && j.impactos.every((i) => peca(i.alvo) && mesa.vidaPublica(peca(i.alvo))))); };
   /** Resolve tudo que dá para decidir pelos números; o resto vira cartão. */
   function processar() {
     todosPedidos().filter((j) => !tentadas.has(j.id) && !falta(j)).forEach((j) => {
@@ -242,7 +241,7 @@ export function criarJogadas({ mestre, usuario, semMovimento, mapa, mesa }) {
           resultados[alvo] = resultadoDoTeste(total, j.cd, j.metade);
         }
       }
-      resolver(j, { resultados, quanto: j.dano ?? 0, mostrar: numeroPublico(j) }, true, true);
+      resolver(j, { resultados, quanto: j.dano, mostrar: numeroPublico(j) }, true, true);
     });
   }
   const pedidos = () => todosPedidos().filter((j) => tentadas.has(j.id) ? !resolvendo.has(j.id) : falta(j));
@@ -265,14 +264,10 @@ export function criarJogadas({ mestre, usuario, semMovimento, mapa, mesa }) {
     if (!nova(jogada.id) || !mapa.cena()) return;
     const alvo = (jogada.ponto && emPixels(jogada.ponto)) ?? jogada.impactos.map((i) => lugar(i.alvo)).find(Boolean);
     if (!alvo) return; // nada disto aparece para esta pessoa
-    const de = lugar(jogada.origem);
-    const casa = mapa.cena().grade.tamanho;
-    const ouvido = mapa.ouvido();
-    const longe = { x: ((alvo.x - ouvido.x) / casa) * METROS_POR_CASA, z: ((alvo.y - ouvido.y) / casa) * METROS_POR_CASA };
-    tocarGolpe(jogada, momentoDoImpacto(jogada.golpe, de ? Math.hypot(alvo.x - de.x, alvo.y - de.y) / casa : 0), longe);
     ativas.push({ jogada, inicio: performance.now() });
     pedirQuadro();
   }
+  /** quanto null manda rolar o dano, se algum alvo foi atingido. */
   async function resolver(j, { resultados, quanto, mostrar }, mudarVida, sozinha = false) {
     resolvendo.add(j.id);
     const cena = mapa.cena().id;
@@ -280,9 +275,12 @@ export function criarJogadas({ mestre, usuario, semMovimento, mapa, mesa }) {
     resolvendo.delete(j.id);
     if (!meu || mapa.cena()?.id !== cena) return atualizarTela();
     const cura = j.golpe === 'cura';
+    const atingidos = j.impactos.filter((i) => peca(i.alvo)).map((i) => resultados[i.alvo]).filter((r) => r && !SEM_DANO.includes(r));
+    const acao = mudarVida && quanto === null && atingidos.length && acaoDoAtaque(j);
+    const total = (acao ? mesa.rolarDano(peca(j.origem), acao, atingidos.includes('critico')) : quanto) ?? 0;
     const impactos = j.impactos.filter((i) => peca(i.alvo)).map(({ alvo }) => {
       const resultado = cura ? 'acerto' : resultados[alvo];
-      const numero = mudarVida ? numeroDo(resultado, quanto, cura, mesa.vidaDe(peca(alvo))) : 0;
+      const numero = mudarVida ? numeroDo(resultado, total, cura, mesa.vidaDe(peca(alvo))) : 0;
       return { alvo, resultado, ...(numero && { numero }) };
     });
     const feita = { id: j.id, estado: 'feita', origem: j.origem, nome: j.nome, golpe: j.golpe, ponto: j.ponto, semente: j.semente, impactos };
@@ -310,7 +308,7 @@ export function criarJogadas({ mestre, usuario, semMovimento, mapa, mesa }) {
     const alvos = j.impactos.map((i) => peca(i.alvo)).filter(Boolean);
     const escolha = {
       resultados: Object.fromEntries(alvos.map((p) => [p.id, resultadoProvavel(j, mesa.defesaDe(p))])),
-      quanto: j.dano ?? 0,
+      quanto: j.dano,
       mostrar: numeroPublico(j),
     };
     const origem = peca(j.origem);
@@ -330,7 +328,7 @@ export function criarJogadas({ mestre, usuario, semMovimento, mapa, mesa }) {
       h(
         'div',
         { class: 'linha' },
-        alvos.length > 0 && h('label', { class: 'campo' }, h('span', {}, cura ? 'Cura' : 'Dano'), h('input', { type: 'number', min: 0, max: 9999, value: escolha.quanto, oninput: (e) => (escolha.quanto = Math.max(0, Math.trunc(Number(e.target.value) || 0))) })),
+        alvos.length > 0 && h('label', { class: 'campo' }, h('span', {}, cura ? 'Cura' : 'Dano'), h('input', { type: 'number', min: 0, max: 9999, value: escolha.quanto ?? '', placeholder: acaoDoAtaque(j)?.expressao || '0', title: 'Vazio, o dano é rolado quando você aplicar um acerto', oninput: (e) => (escolha.quanto = e.target.value === '' ? null : Math.max(0, Math.trunc(Number(e.target.value) || 0))) })),
         alvos.length > 0 && h('label', { class: 'marcar' }, h('span', {}, 'Número visível à mesa'), h('input', { type: 'checkbox', checked: escolha.mostrar, onchange: (e) => (escolha.mostrar = e.target.checked) })),
       ),
       h('div', { class: 'acoes' }, h('button', { type: 'button', class: 'principal', onclick: () => resolver(j, escolha, true) }, 'Aplicar'), h('button', { type: 'button', class: 'secundario', title: 'Mostra o golpe sem mudar os PV', onclick: () => resolver(j, escolha, false) }, 'Só animar')),
@@ -351,10 +349,8 @@ export function criarJogadas({ mestre, usuario, semMovimento, mapa, mesa }) {
   /** Botões do que a peça pode fazer; os nove primeiros atendem às teclas de 1 a 9. */
   const botoes = (p) => {
     const acoes = mesa.acoesDe(p);
-    const outras = [...acoes.slice(9), ...MANUAIS];
-    const outra = h('select', { 'aria-label': 'Outra ação', onchange: () => { const a = outras[outra.value]; outra.value = ''; if (a && peca(p.id)) mirar(peca(p.id), a); } }, h('option', { value: '' }, acoes.length ? 'Outra ação' : 'Escolher ação'), outras.map((a, i) => h('option', { value: i }, a.nome)));
-    return h('div', { class: 'acoes-peca', role: 'group', 'aria-label': `Ações de ${p.nome}` }, acoes.slice(0, 9).map((a, i) =>
-      h('button', { type: 'button', class: 'rolar', 'aria-pressed': () => String(mira?.acao.nome === a.nome && mira.origem === p.id), onclick: () => mirar(peca(p.id), a) }, h('kbd', { 'aria-hidden': 'true' }, String(i + 1)), a.nome, a.expressao && h('small', {}, a.expressao))), outra);
+    return h('div', { class: 'acoes-peca', role: 'group', 'aria-label': `Ações de ${p.nome}` }, acoes.map((a, i) =>
+      h('button', { type: 'button', class: 'rolar', 'aria-pressed': () => String(mira?.acao.nome === a.nome && mira.origem === p.id), onclick: () => mirar(peca(p.id), a) }, i < 9 && h('kbd', { 'aria-hidden': 'true' }, String(i + 1)), a.nome, a.expressao && h('small', {}, a.expressao))));
   };
 
   return {

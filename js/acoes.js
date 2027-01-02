@@ -10,7 +10,7 @@ import { ATRIBUTOS, calcularAtaque, comBonus, gifDoAtaque } from './regras.js';
 /** id -> nome. O desenho de cada um está em golpes.js. */
 export const GOLPES = { estocada: 'Estocada', corte: 'Corte', impacto: 'Impacto', flecha: 'Flecha', fogo: 'Fogo', gelo: 'Gelo', magia: 'Magia', cura: 'Cura' };
 export const RESULTADOS = { acerto: 'Acertou', critico: 'Crítico', resistiu: 'Resistiu (metade)', ileso: 'Resistiu', bloqueio: 'Bloqueou', esquiva: 'Esquivou', erro: 'Errou' };
-const SEM_DANO = ['ileso', 'bloqueio', 'esquiva', 'erro'];
+export const SEM_DANO = ['ileso', 'bloqueio', 'esquiva', 'erro'];
 export const DE_PERTO = ['estocada', 'corte', 'impacto'];
 
 const semAcento = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -54,24 +54,23 @@ export function lerRaio(texto) {
 }
 
 const golpeDoTexto = ({ tipo, de }) => (tipo === 'cura' || tipo === 'temporarios' ? 'cura' : de.includes('fogo') ? 'fogo' : de.includes('frio') ? 'gelo' : 'magia');
-/** Ações da ficha: ataques e magias que causam dano ou curam. magias já vem com o texto do livro. */
-export function acoesDaFicha({ ficha, calc }, magias) {
-  const ataques = ficha.ataques.map((a) => {
+/** Se a ação fica no rodapé do mapa. Ataque fica até ser solto; magia e habilidade, só depois de fixadas. */
+export const estaFixada = ({ fixadas }, nome, ataque = false) => fixadas[nome] ?? ataque;
+/** Ações fixadas da ficha. textos são as magias e habilidades; só valem as que causam dano ou curam. */
+export function acoesDaFicha({ ficha, calc }, textos) {
+  const ataques = ficha.ataques.filter((a) => estaFixada(ficha, a.nome || 'Ataque', true)).map((a) => {
     const { acerto, dano } = calcularAtaque(a, calc);
     const golpe = golpeDoAtaque(a);
     return { nome: a.nome || 'Ataque', golpe, bonus: acerto, expressao: a.dano && comBonus(a.dano, dano), ...distanciaDoAtaque(a, golpe), raio: 0, gif: gifDoAtaque(a) };
   });
-  const doTexto = magias.filter((m) => m.nome && m.texto).flatMap((m) => {
-    const { rolagens, ataque, teste } = lerItem({ ...m, circulo: m.nivel }, { ficha, calc });
+  const doTexto = textos.filter((m) => m.nome && m.texto && estaFixada(ficha, m.nome)).flatMap((m) => {
+    const { rolagens, ataque, teste } = lerItem(m, { ficha, calc });
     const r = rolagens.find(({ tipo }) => tipo === 'dano' || tipo === 'cura');
     if (!r) return [];
     return [{ nome: m.nome, golpe: golpeDoTexto(r), bonus: ataque ? calc.ataqueMagia : null, expressao: r.expressao, alcance: lerAlcance(m.alcance ?? m.texto), raio: lerRaio(m.texto), gif: gifEscolhido(m.gif, gifDaRolagem(r)), ...(teste && !ataque && { atributo: lerAtributo(teste.atributo), cd: teste.cd, metade: /metade|half/i.test(m.texto) }) }];
   });
   return [...ataques, ...doTexto];
 }
-/** Ação sem ficha: quem resolve escreve o resultado e o número. */
-export const acaoManual = (golpe, raio = 0) => ({ nome: raio ? `${GOLPES[golpe]} em área` : GOLPES[golpe], golpe, bonus: null, expressao: '', alcance: DE_PERTO.includes(golpe) ? METROS_POR_CASA : null, raio, gif: '' });
-
 /** Metros de uma peça até outra, ou até um ponto; vizinhas ficam a 1,5 m. */
 export function metrosAte(a, b) {
   const vao = (eixo) => Math.max(0, b[eixo] - (a[eixo] + a.tamanho), a[eixo] - (b[eixo] + (b.tamanho ?? 0)));

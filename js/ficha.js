@@ -1,11 +1,12 @@
 // Tela da ficha. Recebe ctx = {ficha, calc, livro, homebrew, mudar(caminho, valor), aplicar(mudancas), ...}.
 import { mandarDescricao, rolarExpressao, rolarTeste } from './chat.js';
-import { GOLPES } from './acoes.js';
+import { GOLPES, estaFixada } from './acoes.js';
 import { lerItem } from './dano.js';
 import { escolher } from './escolher.js';
 import { gifDaRolagem, gifDoTipo, gifEscolhido } from './gifs.js';
 import { gerarPdf } from './impressao.js';
 import { abrirGifs } from './janela-gif.js';
+import { importarPdf } from './janela-pdf.js';
 import { avisoPendencias, escolherOpcoes, mostrarNivelNovo } from './janela-pendencias.js';
 import { opcoesDe, vagasDeMagia } from './pendencias.js';
 import { ATRIBUTOS, PERICIAS, alterarPv, calcularAtaque, comBonus, comSinal, descansoLongo, emMetros, gifDoAtaque } from './regras.js';
@@ -74,7 +75,7 @@ function cabecalho({ ctx, entrada }) {
       h('div', { class: 'campo' }, h('span', {}, 'Antecedente'), h('button', { type: 'button', class: 'escolha', onclick: trocar('antecedente') }, () => ctx.calc.antecedente?.nome || ctx.ficha.antecedente.id || 'Escolher')),
       campo({ rotulo: 'Ficha visível', tipo: 'select', title: 'O mestre sempre vê. Os outros só leem, não editam.', opcoes: [['dono', 'Apenas para mim'], ['todos', 'Todos']], ler: () => ctx.visivel, gravar: ctx.mudarVisivel }),
     ),
-    h('div', { class: 'acoes' }, h('button', { type: 'button', class: 'secundario', onclick: () => gerarPdf(ctx) }, 'Gerar PDF'), h('button', { type: 'button', class: 'secundario', onclick: ctx.apagar }, 'Apagar ficha'), h('span', { class: 'salvo', role: 'status' }, () => ctx.situacao)),
+    h('div', { class: 'acoes' }, h('button', { type: 'button', class: 'secundario', onclick: () => gerarPdf(ctx) }, 'Gerar PDF'), ctx.podeEditar && h('button', { type: 'button', class: 'secundario', onclick: () => importarPdf({ livro: ctx.livro, homebrew: ctx.homebrew, base: ctx.ficha, usar: ctx.aplicar }) }, 'Preencher com PDF'), h('button', { type: 'button', class: 'secundario', onclick: ctx.apagar }, 'Apagar ficha'), h('span', { class: 'salvo', role: 'status' }, () => ctx.situacao)),
   );
 }
 
@@ -191,7 +192,7 @@ function ataques({ ctx, entrada }) {
           return h(
             'div',
             { class: 'ataque' },
-            h('div', { class: 'ataque-rolar' }, h('strong', {}, nome), h('button', { type: 'button', class: 'rolar', onclick: () => rolarTeste(`Ataque com ${nome()}`, valores().acerto, { gif: gifDoAtaque(atual()) }) }, () => `Atacar ${comSinal(valores().acerto)}`), h('button', { type: 'button', class: 'rolar', onclick: dano(false) }, () => `Dano ${atual().dano}${valores().dano ? comSinal(valores().dano) : ''}`), h('button', { type: 'button', class: 'rolar', onclick: dano(true) }, 'Crítico')),
+            h('div', { class: 'ataque-rolar' }, h('strong', {}, nome), h('button', { type: 'button', class: 'rolar', onclick: () => rolarTeste(`Ataque com ${nome()}`, valores().acerto, { gif: gifDoAtaque(atual()) }) }, () => `Atacar ${comSinal(valores().acerto)}`), h('button', { type: 'button', class: 'rolar', onclick: dano(false) }, () => `Dano ${atual().dano}${valores().dano ? comSinal(valores().dano) : ''}`), h('button', { type: 'button', class: 'rolar', onclick: dano(true) }, 'Crítico'), botaoFixar(ctx, nome, true)),
             h('details', {}, h('summary', {}, () => `Editar${atual().tipo ? ` (${atual().tipo})` : ''}`), h('div', { class: 'linha' }, entrada(`ataques.${i}.nome`, 'Nome'), entrada(`ataques.${i}.atributo`, 'Atributo', { tipo: 'select', opcoes: Object.entries(ATRIBUTOS) }), entrada(`ataques.${i}.dano`, 'Dano'), entrada(`ataques.${i}.tipo`, 'Tipo'), entrada(`ataques.${i}.bonus`, 'Bônus', { tipo: 'number' }), entrada(`ataques.${i}.golpe`, 'Golpe no mapa', { tipo: 'select', opcoes: [['', 'Automático'], ...Object.entries(GOLPES)] }), entrada(`ataques.${i}.alcance`, 'Alcance (m)', { tipo: 'number', min: 0, step: 'any' }), entrada(`ataques.${i}.proficiente`, 'Proficiente', { tipo: 'checkbox' }), entrada(`ataques.${i}.danoSemAtributo`, 'Dano sem atributo (magia)', { tipo: 'checkbox' })), h('div', { class: 'acoes' }, botaoGif(() => ({ nome: nome(), atual: atual().gif, automatico: gifDoTipo(atual().tipo, 'cortante'), escolher: (g) => ctx.mudar(`ataques.${i}.gif`, g) })), h('button', { type: 'button', class: 'secundario', onclick: () => ctx.mudar('ataques', ctx.ficha.ataques.filter((_, j) => j !== i)) }, 'Remover'))),
           );
         }),
@@ -220,6 +221,12 @@ const gifDaHabilidade = (ctx, nome) => ({
 });
 /** GIF automático de um texto: o da primeira rolagem dele. */
 const automaticoDe = (ctx, texto) => gifDaRolagem(lerItem({ nome: '', texto }, ctx).rolagens[0]);
+
+/** Deixa a ação à mão no rodapé do mapa. nome() é lido na hora do clique. */
+const botaoFixar = (ctx, nome, ataque = false) => {
+  const fixada = () => estaFixada(ctx.ficha, nome(), ataque);
+  return h('button', { type: 'button', class: 'fixar', title: 'Mostrar no rodapé de ações do mapa', 'aria-pressed': () => String(fixada()), 'aria-label': () => `Fixar ${nome()} no rodapé de ações`, onclick: () => ctx.aplicar({ fixadas: { ...ctx.ficha.fixadas, [nome()]: !fixada() } }) }, () => (fixada() ? 'Fixado' : 'Fixar'));
+};
 
 /** Botão na linha da habilidade ou magia. ler() devolve [nome, texto, gif escolhido] na hora do clique. */
 const paraChat = (ler) =>
@@ -263,6 +270,7 @@ function rolagensDoTexto(ctx, ler) {
         ataque && dano && h('button', { type: 'button', class: 'rolar', onclick: rolar(dano, true) }, 'Crítico'),
         circulos.length > 1 && campo({ tipo: 'select', 'aria-label': `Círculo do espaço gasto em ${nome}`, opcoes: circulos.map((c) => [c, `${c}º círculo`]), ler: () => circulo, gravar: (c) => { escolhido = Number(c); atualizarTela(); } }),
         h('small', {}, [...(rolagens.length === 1 ? rolagens[0].de : []), teste].filter(Boolean).join(', ')),
+        rolagens.some(({ tipo }) => tipo === 'dano' || tipo === 'cura') && botaoFixar(ctx, () => nome),
       ];
     },
     { class: 'rolagens' },
@@ -414,12 +422,17 @@ function abaMagias({ ctx, entrada }) {
   ];
 }
 
-/** Ataques, danos e curas de magias e habilidades, para rolar pelo nome no chat. Mesmo formato de rolagensDaFicha(). */
-export function rolagensDosTextos(ctx) {
+/** Magias e habilidades da ficha que têm texto, com o GIF escolhido; só magia tem circulo. */
+export function textosDaFicha(ctx) {
   const { ficha, calc, livro } = ctx;
   const talentos = ficha.talentos.map((t) => livro.talentos.find((x) => x.nome === t.nome) ?? t);
   const habilidades = [...calc.daClasse, ...calc.daSubclasse, ...calc.tracos, ...calc.doAntecedente, ...talentos].flatMap((x) => [x, ...(x.opcoes ?? [])]).map((x) => ({ ...x, gif: ficha.gifs[x.nome] }));
-  return [...magiasDaFicha(ctx).map((m) => ({ ...m, circulo: m.nivel })), ...habilidades].filter((x) => x.nome && x.texto).flatMap((item) => {
+  return [...magiasDaFicha(ctx).map((m) => ({ ...m, circulo: m.nivel })), ...habilidades].filter((x) => x.nome && x.texto);
+}
+/** Ataques, danos e curas de magias e habilidades, para rolar pelo nome no chat. Mesmo formato de rolagensDaFicha(). */
+export function rolagensDosTextos(ctx) {
+  const { calc } = ctx;
+  return textosDaFicha(ctx).flatMap((item) => {
     const { rolagens, ataque } = lerItem(item, ctx);
     const gif = (r) => gifEscolhido(item.gif, gifDaRolagem(r));
     return [

@@ -225,6 +225,7 @@ export const lerArte = async (id) => {
   const d = await lerFixo(doc(db, 'artes', id));
   return d.exists() ? new Blob([d.data().imagem.toUint8Array()], { type: 'image/webp' }) : null;
 };
+export const apagarArtes = (ids) => Promise.all(ids.map((id) => deleteDoc(doc(db, 'artes', id))));
 /** artes = [[id, blob]]. O texto vai por último: sem ele o bestiário conta como não enviado. */
 export async function enviarBestiario(monstros, artes, contar) {
   for (let i = 0; i < artes.length; i += 15) {
@@ -251,6 +252,14 @@ export const criarToken = async (token, imagem) =>
   addDoc(collection(db, 'tokens'), { ...token, dono: usuario.uid, tipo: imagem.type, imagem: Bytes.fromUint8Array(await paraBytes(imagem)) });
 export const mudarToken = (id, mudancas) => updateDoc(doc(db, 'tokens', id), mudancas);
 export const apagarToken = (id) => deleteDoc(doc(db, 'tokens', id));
+/** Refaz um token com outra imagem e passa para ele as peças de todos os mapas. Só o mestre. */
+export async function trocarToken(velho, token, imagem) {
+  const { id } = await criarToken(token, imagem);
+  const mapas = await getDocs(collection(db, 'cenas'));
+  const pecas = await Promise.all(mapas.docs.map((m) => getDocs(query(collection(m.ref, 'pecas'), where('token', '==', velho)))));
+  await Promise.all(pecas.flatMap((s) => s.docs).map((p) => updateDoc(p.ref, { token: id })));
+  await apagarToken(velho);
+}
 
 // ---------- GIFs enviados pelos jogadores
 /** Os da pessoa: [{id, nome, partes, tipo}]. */

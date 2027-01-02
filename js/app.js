@@ -1,7 +1,8 @@
 // Ponto de entrada: login, lista de fichas, mesa e gravação automática.
 import { acoesDaFicha } from './acoes.js';
 import { conectar, criarChat, rolarD20, rolarExpressao, rolarTeste } from './chat.js';
-import { magiasDaFicha, resumo, rolagensDosTextos, telaFicha } from './ficha.js';
+import { importarPdf } from './janela-pdf.js';
+import { resumo, rolagensDosTextos, telaFicha, textosDaFicha } from './ficha.js';
 import * as nuvem from './nuvem.js';
 import { abertas, quantos } from './pendencias.js';
 import { alterarPv, calcular, normalizarFicha, rolagensDaFicha } from './regras.js';
@@ -77,15 +78,19 @@ function rolarIniciativa(peca, secreta = peca.oculta, doMonstro = 0) {
 /** O que a peça pode fazer no mapa, pela ficha dela. */
 function acoesDe({ ficha: id }) {
   const lida = lerFicha(id);
-  return lida ? acoesDaFicha(lida, magiasDaFicha({ ...lida, livro })) : [];
+  return lida ? acoesDaFicha(lida, textosDaFicha({ ...lida, livro })) : [];
 }
-/** Rola o ataque e o dano de uma ação e mostra à mesa; de peça oculta, só quem rolou vê. Devolve {total, natural, dano}. */
-function rolarAcao(peca, { nome, bonus, expressao, golpe, gif, desvantagem }) {
-  const opcoes = { quem: lerFicha(peca.ficha)?.ficha.nome || peca.nome, secreta: peca.oculta };
-  const ataque = bonus === null ? {} : rolarD20(`Ataque com ${nome}`, bonus, { ...opcoes, gif, desvantagem });
-  const dano = expressao && rolarExpressao(`${golpe === 'cura' ? 'Cura' : 'Dano'} de ${nome}`, expressao, { ...opcoes, critico: ataque.natural === 20, ...(bonus === null && { gif }) });
+const quemRola = (peca) => ({ quem: lerFicha(peca.ficha)?.ficha.nome || peca.nome, secreta: peca.oculta }); // de peça oculta, só quem rolou vê
+/** Rola o ataque de uma ação ou, se ela não tem ataque, o dano ou a cura. Devolve {total, natural} ou {dano}. */
+function rolarAcao(peca, acao) {
+  const { nome, bonus, gif, desvantagem } = acao;
+  return bonus === null ? { dano: rolarDano(peca, acao) } : rolarD20(`Ataque com ${nome}`, bonus, { ...quemRola(peca), gif, desvantagem });
+}
+/** Rola o dano ou a cura de uma ação e devolve o total, ou null se ela não tem dados. */
+function rolarDano(peca, { nome, bonus, expressao, golpe, gif }, critico = false) {
+  const dano = expressao && rolarExpressao(`${golpe === 'cura' ? 'Cura' : 'Dano'} de ${nome}`, expressao, { ...quemRola(peca), critico, ...(bonus === null && { gif }) });
   if (expressao && !dano) aviso(`Não entendi o dano "${expressao}" de ${nome}.`, true);
-  return { total: ataque.total, natural: ataque.natural, dano: dano ? dano.total : null };
+  return dano ? dano.total : null;
 }
 /** mudanca vem de lerPv(): dano, cura ou valor novo escrito na lista de combate. */
 function mudarPv(id, { quanto, pv }) {
@@ -158,15 +163,15 @@ function fecharTabletop() {
 
 // ---------- lista
 function telaInicial() {
-  const criar = () => {
-    const dados = normalizarFicha({ jogador: sessao.usuario.nome, pv: 8 });
+  const criar = (mudancas) => {
+    const dados = normalizarFicha({ jogador: sessao.usuario.nome, pv: 8, ...mudancas });
     const { id, pronto } = nuvem.criarFicha(dados);
     fichas = [...(fichas ?? []), { id, dono: sessao.usuario.uid, donoNome: sessao.usuario.nome, dados }];
     tentar(() => pronto, 'A ficha não foi salva.');
     location.hash = id;
   };
   return [
-    h('header', { class: 'lista-topo' }, h('h1', {}, sessao.mestre ? 'Fichas da mesa' : 'Suas fichas'), h('button', { type: 'button', class: 'principal', onclick: criar }, 'Nova ficha')),
+    h('header', { class: 'lista-topo' }, h('h1', {}, sessao.mestre ? 'Fichas da mesa' : 'Suas fichas'), h('div', { class: 'acoes' }, h('button', { type: 'button', class: 'secundario', onclick: () => importarPdf({ livro, homebrew, usar: criar }) }, 'Importar PDF'), h('button', { type: 'button', class: 'principal', onclick: () => criar() }, 'Nova ficha'))),
     sessao.mestre && livro === LIVRO_VAZIO && fichas ? h('p', { class: 'conferir' }, 'O conteúdo do livro ainda não foi enviado. Abra ', h('button', { type: 'button', class: 'link', onclick: abrirMesa }, 'Mesa'), ' e envie o arquivo livro.json.') : null,
     !fichas
       ? h('p', { class: 'vazio' }, 'Carregando as fichas…')
@@ -354,6 +359,7 @@ function navegar() {
       mudarPv,
       acoesDe,
       rolarAcao,
+      rolarDano,
       defesaDe: (id) => lerFicha(id)?.calc.ca,
       salvaguardaDe: (id, atributo) => lerFicha(id)?.calc.salvaguardas[atributo],
       rolarTeste,

@@ -143,6 +143,12 @@ export const criarToken = async (token, imagem) => {
   return { id };
 };
 export const mudarToken = (id, mudancas) => tokens.mudar((l) => l.map((t) => (t.id === id ? { ...t, ...mudancas } : t)));
+export async function trocarToken(velho, token, imagem) {
+  const { id } = await criarToken(token, imagem);
+  await pecas.mudar((l) => l.map((p) => (p.token === velho ? { ...p, token: id } : p)));
+  await apagarToken(velho);
+}
+export const apagarArtes = async () => {};
 export const apagarToken = (id) => tokens.mudar((l) => l.filter((t) => t.id !== id));
 
 export const lerGifs = async () => gifs.ver().filter((g) => g.dono === usuario.uid);

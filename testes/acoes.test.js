@@ -24,6 +24,7 @@ test('a ficha vira ações, com acerto, dano, alcance e área', () => {
   const ficha = normalizarFicha({
     nivel: 3, atributos: { dex: 16 },
     ataques: [{ nome: 'Rapieira', atributo: 'dex', proficiente: true, dano: '1d8', tipo: 'perfurante' }],
+    fixadas: { 'Bola de Fogo': true },
     magias: [{ nome: 'Bola de Fogo', nivel: 3, texto: 'Alcance: 45 metros. Uma esfera de 6 metros de raio. Sofre 8d6 de dano de fogo.' }, { nome: 'Luz', texto: 'Brilha.' }],
   });
   const calc = calcular(ficha, { classes: [], racas: [], magias: [], antecedentes: [], talentos: [], armas: [] });
@@ -31,6 +32,9 @@ test('a ficha vira ações, com acerto, dano, alcance e área', () => {
   assert.deepEqual([rapieira.golpe, rapieira.bonus, rapieira.expressao, rapieira.alcance], ['estocada', 5, '1d8+3', 1.5]);
   assert.deepEqual([bola.golpe, bola.bonus, bola.expressao, bola.alcance, bola.raio], ['fogo', null, '8d6', 45, 6]);
   assert.equal(resto.length, 0);
+  const nomes = (fixadas) => acoesDaFicha({ ficha: { ...ficha, fixadas }, calc }, ficha.magias).map((a) => a.nome);
+  assert.deepEqual(nomes({}), ['Rapieira']); // sem escolher nada, só os ataques
+  assert.deepEqual(nomes({ Rapieira: false, 'Bola de Fogo': true }), ['Bola de Fogo']);
 });
 
 test('a distância conta as casas entre as bordas', () => {

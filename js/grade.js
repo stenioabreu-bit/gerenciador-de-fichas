@@ -20,18 +20,16 @@ export function encaixar({ largura, altura, grade }, px, py, tamanho = 1) {
 /** Em metros; a diagonal conta como uma casa. */
 export const distancia = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * METROS_POR_CASA;
 
-/** Procura à direita e depois embaixo uma casa sem outra peça. */
+// casas em volta de uma, da mais perto para a mais longe; no empate, primeiro a da direita e a de baixo
+const VOLTAS = Array.from({ length: 17 * 17 }, (_, i) => [(i % 17) - 8, Math.floor(i / 17) - 8]).sort(([a, b], [c, d]) => Math.hypot(a, b) - Math.hypot(c, d) || c + d - a - b || c - a);
+/** Casa sem outra peça mais perto da pedida. Sem nenhuma, devolve a própria. */
 export function casaLivre(cena, pecas, { x, y }, tamanho) {
   const ocupada = (c) => pecas.some((p) => c.x < p.x + p.tamanho && p.x < c.x + tamanho && c.y < p.y + p.tamanho && p.y < c.y + tamanho);
-  for (let linha = 0; linha < 6; linha++) {
-    for (let coluna = 0; coluna < 6; coluna++) {
-      const tentativa = { x: x + coluna * tamanho, y: y + linha * tamanho };
-      const { tamanho: lado, x: gx, y: gy } = cena.grade;
-      const dentro = encaixar(cena, gx + tentativa.x * lado, gy + tentativa.y * lado, tamanho);
-      if (dentro.x === tentativa.x && dentro.y === tentativa.y && !ocupada(tentativa)) return tentativa;
-    }
-  }
-  return { x, y };
+  const { tamanho: lado, x: gx, y: gy } = cena.grade;
+  return VOLTAS.map(([coluna, linha]) => ({ x: x + coluna * tamanho, y: y + linha * tamanho })).find((c) => {
+    const dentro = encaixar(cena, gx + c.x * lado, gy + c.y * lado, tamanho);
+    return dentro.x === c.x && dentro.y === c.y && !ocupada(c);
+  }) ?? { x, y };
 }
 
 /** "Goblin" vira "Goblin 2" se já houver um no mapa. */
