@@ -1444,13 +1444,13 @@ ul.conferir {
 .cartao-jogada .linha > .campo {
   flex: 0 0 5.5rem;
 }
-.resultados {
+.cartao-jogada .resultados {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem;
   margin-top: 0.25rem;
 }
-.resultados button {
+.cartao-jogada .resultados button {
   min-height: 2.25rem;
   padding: 0 0.6rem;
   border: 1.5px solid var(--linha);
@@ -1458,7 +1458,7 @@ ul.conferir {
   background: none;
   font-weight: 700;
 }
-.resultados [aria-pressed='true'] {
+.cartao-jogada .resultados [aria-pressed='true'] {
   border-color: var(--latao);
   background: var(--latao);
   color: #2b0711;
