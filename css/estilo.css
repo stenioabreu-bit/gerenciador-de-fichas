@@ -1454,12 +1454,12 @@ ul.conferir {
   object-fit: fill;
   transform: scaleX(calc(var(--vira, 1) * var(--copia, 1))) scaleY(var(--copia, 1));
   transform-origin: calc(var(--a, 0.5) * 100%) 100%;
-  filter: var(--tom);
   transition: transform 0.16s;
   user-select: none;
 }
+/* silhueta: recorte de papel escuro com borda clara, para aparecer em qualquer mapa */
 .em-pe.silhueta .corpo img {
-  opacity: 0.62;
+  filter: brightness(0) invert(0.24) drop-shadow(0 0 0.6px #e9eef0) drop-shadow(0 0 0.6px #e9eef0) drop-shadow(0 0 0.6px #e9eef0);
 }
 @keyframes respirar {
   to {
@@ -1561,10 +1561,10 @@ ul.conferir {
 }
 @keyframes brasa {
   from {
-    filter: var(--tom) drop-shadow(0 0 3px rgb(255 120 30 / 0.7));
+    filter: drop-shadow(0 0 3px rgb(255 120 30 / 0.7));
   }
   to {
-    filter: var(--tom) brightness(1.18) drop-shadow(0 0 9px rgb(255 150 40 / 0.95));
+    filter: brightness(1.18) drop-shadow(0 0 9px rgb(255 150 40 / 0.95));
   }
 }
 .em-pe[data-figura='etereo'] .corpo img {

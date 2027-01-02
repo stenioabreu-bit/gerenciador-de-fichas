@@ -168,7 +168,7 @@ export const enviarColecao = async (c, imagens, contar) => { imagens.forEach(([i
 export const salvarAjustes = async (id, ajustes) => { const c = (await lerColecoes()).find((x) => x.id === id); await colecoes.mudar((l) => [...l.filter((x) => x.id !== id), copia({ ...c, ajustes })]); };
 export const apagarColecao = async (id) => colecoes.mudar((l) => l.filter((x) => x.id !== id));
 export const escolherColecao = (id) => atual.mudar((l) => [{ ...l[0], colecao: id }]);
-export const vestirPecas = (visualDe) => pecas.mudar((l) => l.map((p) => (p.monstro ? { ...p, visual: visualDe(p) } : p)));
+export const vestirPecas = (visualDe) => pecas.mudar((l) => l.map((p) => (p.monstro || p.visual ? { ...p, visual: visualDe(p) } : p)));
 export const apagarToken = (id) => tokens.mudar((l) => l.filter((t) => t.id !== id));
 
 export const lerGifs = async () => gifs.ver().filter((g) => g.dono === usuario.uid);

@@ -1,17 +1,11 @@
 // Regras do token em pé (2.5D), sem tela. A casa que a peça ocupa não muda nunca: aqui só se decide como ela aparece.
 // visual da peça: {f, costas, w, h, tom, efeito, escala, largura, altura, x, y, sombra, olha, voa, quieta, silhueta}.
-// f é a figura na coleção ("paper-forge~108v") ou '' para a imagem do próprio token; w e h são as medidas da arte e a, onde
+// f é a figura na coleção ("bestiario-completo~108v") ou '' para a imagem do próprio token; w e h são as medidas da arte e a, onde
 // estão os pés na largura dela, de 0 a 1.
 import { limitar } from './grade.js';
+import { TONS } from './recolorir.js';
 import { silhuetaDe } from './silhuetas.js';
 
-const tingir = (giro, cor, brilho) => `sepia(0.9) hue-rotate(${giro}deg) saturate(${cor}) brightness(${brilho})`;
-/** Variações de cor. São feitas na hora de desenhar: o arquivo do artista não é alterado. */
-export const TONS = {
-  fogo: ['Fogo', tingir(-34, 3, 0.9)], ouro: ['Ouro', tingir(6, 2.4, 1.15)], bronze: ['Bronze', tingir(-10, 2, 0.85)], terra: ['Terra', tingir(-12, 1.3, 0.78)], castanho: ['Castanho', tingir(-14, 1, 0.62)],
-  verde: ['Verde', tingir(62, 1.7, 0.9)], verdeagua: ['Verde-água', tingir(112, 1.5, 0.95)], agua: ['Água', tingir(150, 1.8, 1.05)], azul: ['Azul', tingir(178, 2.2, 0.9)], gelo: ['Gelo', tingir(155, 0.9, 1.3)], violeta: ['Violeta', tingir(225, 1.7, 0.85)],
-  claro: ['Claro', 'saturate(0.35) brightness(1.35)'], osso: ['Osso', 'sepia(0.5) saturate(0.45) brightness(1.35)'], cinza: ['Cinza', 'saturate(0.12) brightness(0.95)'], preto: ['Preto', 'saturate(0.3) brightness(0.48)'], sombra: ['Sombra', 'sepia(0.6) hue-rotate(215deg) saturate(0.9) brightness(0.4)'],
-};
 export const EFEITOS_DA_FIGURA = { fogo: 'Em brasa', etereo: 'Etéreo', enxame: 'Enxame' };
 const entre = (v, min, max, padrao) => (Number.isFinite(v) ? limitar(v, min, max) : padrao);
 
@@ -119,6 +113,12 @@ export function visualDoMonstro(colecao, monstro, vez = 0) {
   if (!arte) return guardarVisual({ ...silhuetaDe(monstro), ...padrao });
   const pequeno = /^\S+ (?:Pequen|Miúd)/i.test(monstro.tipo ?? '') && monstro.tamanho >= 1;
   return guardarVisual({ f: `${colecao.id}~${f}`, w: arte.w, h: arte.h, a: arte.pe, costas: arte.costas, olha: arte.olha, voa: arte.voa || m.efeito === 'voa', tom: m.tom, efeito: m.efeito, silhueta: m.tipo === 'silhueta', escala: m.efeito === 'enxame' && monstro.tamanho < 1 ? 2 : pequeno ? 0.8 : 1, ...padrao });
+}
+
+/** Visual que usava uma das coleções antigas, apontando para a que as substitui. As figuras têm id novo porque o navegador guarda as velhas. */
+export function deOutraColecao(visual, { id, substitui = [] } = {}) {
+  const [velha, figura] = visual?.f?.split('~') ?? [];
+  return figura && substitui.includes(velha) ? { ...visual, f: `${id}~${figura}` } : visual;
 }
 
 // Blocos do chão: uma linha de texto por fileira da grade, uma letra por quadradinho. '.' é sem bloco.

@@ -2,7 +2,7 @@
 // os monstros que já estão nos mapas. Sem coleção, valem os tokens antigos.
 import * as nuvem from './nuvem.js';
 import { lerArtes } from './importar-arte.js';
-import { relatorio, visualDoMonstro } from './visual.js';
+import { deOutraColecao, relatorio, visualDoMonstro } from './visual.js';
 import { atualizarTela, aviso, bloco, campo, h, tentar } from './tela.js';
 
 /** ativa() devolve o id da coleção da campanha; monstros(), o bestiário. aoTrocar(colecao) atualiza os tokens já criados. */
@@ -23,7 +23,7 @@ export function criarColecoes({ ativa, monstros, aoTrocar }) {
     await tentar(async () => {
       const vezes = {};
       await nuvem.escolherColecao(id);
-      await nuvem.vestirPecas((p) => { const m = monstros().find((x) => x.id === p.monstro); return m && colecao ? visualDoMonstro(colecao, m, (vezes[m.id] = (vezes[m.id] ?? -1) + 1)) : null; });
+      await nuvem.vestirPecas((p) => { if (!p.monstro) return deOutraColecao(p.visual, colecao ?? undefined); const m = monstros().find((x) => x.id === p.monstro); return m && colecao ? visualDoMonstro(colecao, m, (vezes[m.id] = (vezes[m.id] ?? -1) + 1)) : null; });
       await aoTrocar(colecao);
     }, 'A coleção não foi trocada por inteiro. Confira se as regras novas do Firestore foram publicadas.');
     avisar('');
@@ -35,11 +35,13 @@ export function criarColecoes({ ativa, monstros, aoTrocar }) {
     avisar('Lendo os arquivos…');
     await tentar(async () => {
       const { colecao, imagens } = await lerArtes(arquivos, { monstros: comIngles(), nome: nome.trim() || 'Minha coleção', avisar });
-      const antiga = lista.find((c) => c.id === colecao.id);
-      await nuvem.enviarColecao({ ...colecao, ajustes: antiga?.ajustes ?? colecao.ajustes ?? {} }, imagens, (parte) => avisar(`Enviando… ${Math.round(parte * 100)}%`));
+      lista = await nuvem.lerColecoes(); // os ajustes podem ter mudado em outra aba
+      const antiga = lista.find((c) => c.id === colecao.id) ?? lista.findLast((c) => colecao.substitui?.includes(c.id));
+      const ajustes = Object.fromEntries(Object.entries(antiga?.ajustes ?? colecao.ajustes ?? {}).map(([id, visual]) => [id, deOutraColecao(visual, colecao)]));
+      await nuvem.enviarColecao({ ...colecao, ajustes }, imagens, (parte) => avisar(`Enviando… ${Math.round(parte * 100)}%`));
       lista = await nuvem.lerColecoes();
       aviso(`${colecao.nome}: ${Object.keys(colecao.figuras).length} figuras prontas.`);
-      if (!ativa() || ativa() === colecao.id) await escolher(colecao.id);
+      if (!ativa() || [colecao.id, ...(colecao.substitui ?? [])].includes(ativa())) await escolher(colecao.id);
     }, 'A coleção não foi importada por inteiro. Confira se as regras novas do Firestore foram publicadas.');
     avisar('');
   }

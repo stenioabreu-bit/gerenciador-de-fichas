@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { enderecoDaSilhueta } from '../js/silhuetas.js';
-import { blocoEm, casarArquivo, encobre, espelhada, guardarVisual, lerVisual, lugarDe, medidas, olharDe, pintarBlocos, profundidade, rastro, relatorio, sombraDaLuz, sombraDoSol, visualDoMonstro } from '../js/visual.js';
+import { blocoEm, casarArquivo, deOutraColecao, encobre, espelhada, guardarVisual, lerVisual, lugarDe, medidas, olharDe, pintarBlocos, profundidade, rastro, relatorio, sombraDaLuz, sombraDoSol, visualDoMonstro } from '../js/visual.js';
 
 const arte = lerVisual({ f: 'c~1', w: 200, h: 400 });
 test('a arte mantém a proporção, passa da casa e os pés ficam dentro dela', () => {
@@ -47,6 +47,11 @@ test('água, escuro e luz valem para quem tem os pés ali; a luz vence o escuro'
   assert.ok(lugarDe([3, 3], camadas).clara);
   assert.equal(lugarDe([21, 1], camadas).agua, true);
 });
+test('coleção nova herda as figuras escolhidas na que ela substitui', () => {
+  const nova = { id: 'arte-2', substitui: ['velha', 'arte'] };
+  assert.deepEqual([{ f: 'arte~1v', w: 5 }, { f: 'artes~1v' }, { f: '' }, null].map((v) => deOutraColecao(v, nova)), [{ f: 'arte-2~1v', w: 5 }, { f: 'artes~1v' }, { f: '' }, null]);
+  assert.deepEqual(deOutraColecao({ f: 'arte~1v' }, undefined), { f: 'arte~1v' });
+});
 test('blocos pintados ficam no mapa, a borracha apaga e o bloco vence a área de água', () => {
   const mapa = [6, 4];
   const rio = pintarBlocos([], rastro([0, 2], [5, 2]), 1, 'agua', mapa);
@@ -84,7 +89,7 @@ test('as variações se revezam e o padrão do mestre vale por cima', () => {
   const semArte = visualDoMonstro(colecao, monstros[2]); // fica com a silhueta da categoria
   assert.deepEqual([semArte.f, semArte.silhueta], ['silhueta~besta', true]);
   assert.match(enderecoDaSilhueta(semArte.f), /^data:image\/svg/);
-  assert.equal(enderecoDaSilhueta('paper-forge~1v'), null);
+  assert.equal(enderecoDaSilhueta('bestiario-completo~1v'), null);
   // figura trocada no editor vale inteira, sem herdar nada da arte antiga
   assert.deepEqual(visualDoMonstro({ ...colecao, ajustes: { goblin: { f: 'c~x', w: 5, h: 9 } } }, monstros[0], 1), { f: 'c~x', w: 5, h: 9 });
 });

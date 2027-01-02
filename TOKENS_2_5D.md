@@ -28,21 +28,20 @@ Para demonstrar: `node ferramentas/servir.mjs 5178 --sem-firebase`, abrir `http:
 - Token criado em Criar token com formato "Corpo inteiro" leva o `visual` junto do tipo da imagem (`image/png;visual=…`, em `js/nuvem.js`), o que dispensa mudar as regras dos tokens. Figura recortada é reconhecida sozinha.
 - `olhar` guarda para que lado a peça está virada. `c` no fim mostra as costas, quando a figura tem.
 - Cada coleção fica em `colecoes/{id}` (só o mestre lê) e as imagens em `figuras/{colecao}~{figura}` (a mesa lê pelo id).
-- Cor, fogo, etéreo e enxame são feitos na hora de desenhar. O arquivo do artista não é alterado.
+- Cor, fogo, etéreo e enxame são feitos na hora de mostrar. O arquivo do artista não é alterado.
 - Os tokens antigos continuam no banco. Em Bestiário > Arte dos tokens, "Tokens antigos" volta tudo.
 - Continua em DOM e CSS, sem PixiJS: com 40 figuras andando na tempestade, 1500×950, a mediana foi 16,6 ms por quadro e o percentil 95, 19,3 ms. Com a poeira, os blocos e os efeitos novos, 10 figuras com três efeitos cada deram 16,7 e 17 ms.
 
-## Cobertura com a Paper Forge
+## Cobertura
 
-| | |
-|---|---|
-| Criaturas | 428 |
-| Com arte própria | 164 |
-| Com arte da mesma família, às vezes com outra cor | 243 |
-| Em silhueta | 21 |
-| Figuras na coleção | 565 (91 com costas, 373 com retrato) |
+As 428 criaturas têm desenho próprio, sem repetição: 159 da Paper Forge e 269 geradas com IA pelo mestre, que escolheu usá-las.
 
-Em silhueta: alce, alce gigante, alossauro, anquilossauro, bode, bode gigante, bulette, camelo, cavalos-marinhos, elefante, mamute, perfurador, plesiossauro, pteranodonte, rinoceronte, tapete sufocador, tartaruga-dragão, tiranossauro, tricerátops e veado.
+- A coleção atual é `bestiario-completo`, no arquivo `privado/colecao-paper-forge.json` (834 figuras, 49 MB). `substitui` lista as coleções que ela troca; ao mudar imagens, o id precisa mudar, porque o navegador guarda as figuras pelo id.
+- Para refazer: `privado/tokens-do-mestre/juntar.py`, com o ZIP original ao lado.
+- Criaturas grandes da Paper Forge usam a versão para impressão, com até 1000 pixels.
+- A cor muda em `js/recolorir.js`, que troca o matiz principal e conserva o resto.
+- `testes/revisao.html` mostra todas as criaturas como entram no mapa.
+- 18 imagens do mestre vieram pequenas (menos de 260 pixels) e perdem nitidez com muito zoom; lagarto gigante, crocodilo gigante e tiranossauro vieram cortados na borda.
 
 ## Fontes pesquisadas
 
@@ -55,6 +54,7 @@ Nenhuma coleção gratuita cobre mais que a Paper Forge com um traço só. O que
 | Illustrated Bestiary (Oozejar) | 145 monstros, CC BY-SA 4.0 | Permitido | Permitido | Permitido com crédito | Melhor segunda coleção. Falta baixar o ZIP em gourdin-konbo-club.itch.io/illustrated-bestiary |
 | Ækashics Librarium | 874 figuras | Permitido | Permitido para o projeto | Proibido | Estilo anime, quase nada de D&D |
 | Printable Heroes | PDFs | Não diz | Proibido sem autorização | Proibido | Só se o mestre importar os PDFs dele |
+| PhyloPic | Silhuetas de animais, só as CC0 | Permitido | Permitido | Permitido | Silhuetas dos animais que a Paper Forge não tem |
 | Trash Mob Minis | Poucas avulsas | Não diz | Não diz | Não diz | Não usada |
 
 Os tokens do Too Many Tokens são de IA, e os do Diamond Dice Tavern Vault parecem ser. Nenhum dos dois entra nas coleções novas.

@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- Mostra cada criatura como ela entra no mapa, para revisar a coleção no olho. ?de=0&n=60&so=cor|familia|sobra -->
+<meta charset="utf-8" /><title>Revisão da coleção</title>
+<style>body{margin:0;background:#8b6a44;display:grid;grid-template-columns:repeat(15,1fr);font:10px system-ui;color:#fff}div{height:150px;display:grid;grid-template-rows:1fr 26px;justify-items:center;text-align:center;overflow:hidden}span{display:flex;align-items:end;height:122px;gap:2px}img{max-width:96px;max-height:120px}.par img{max-width:48px}.sil{filter:brightness(0) invert(.24) drop-shadow(0 0 .6px #e9eef0) drop-shadow(0 0 .6px #e9eef0)}</style>
+<body><script type="module">
+  import { tingida } from '/js/recolorir.js';
+  const q = new URLSearchParams(location.search);
+  const c = await (await fetch('/privado/colecao-paper-forge.json', { cache: 'no-store' })).json();
+  const src = (f) => `data:image/webp;base64,${c.figuras[f].frente}`;
+  let lista = Object.entries(c.monstros).map(([id, m]) => [id, m.figuras[0], m]);
+  if (q.get('so') === 'cor') lista = lista.filter(([, , m]) => m.tom);
+  if (q.get('so') === 'familia') lista = lista.filter(([, , m]) => m.tipo !== 'exata');
+  if (q.get('so') === 'exata') lista = lista.filter(([, , m]) => m.tipo === 'exata');
+  if (q.get('so') === 'sobra') { const usadas = new Set(lista.flatMap(([, , m]) => m.figuras)); lista = Object.keys(c.figuras).filter((f) => !usadas.has(f)).map((f) => [`${f} ${c.figuras[f].nome}`, f, {}]); }
+  document.title = `${lista.length}`;
+  for (const [id, f, m] of lista.slice(Number(q.get('de') ?? 0)).slice(0, Number(q.get('n') ?? 90))) {
+    const caixa = document.createElement('div'); const fotos = document.createElement('span'); const nome = document.createElement('b');
+    nome.textContent = `${id}${m.tom ? ` [${m.tom}]` : ''}`;
+    const por = (endereco) => { const i = new Image(); i.src = endereco; if (m.tipo === 'silhueta') i.className = 'sil'; fotos.append(i); };
+    if (m.tom && q.has('par')) { fotos.className = 'par'; por(src(f)); }
+    por(m.tom ? await tingida(src(f), m.tom) : src(f));
+    caixa.append(fotos, nome); document.body.append(caixa);
+  }
+  document.body.dataset.pronta = 1;
+</script></body>

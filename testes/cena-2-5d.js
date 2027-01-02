@@ -67,6 +67,6 @@ export async function demonstracao(hora = 960) {
   const n = mestre.nuvemFalsa;
   await n.cenas.mudar((l) => [...l.filter((c) => c.id !== 'clareira'), { id: 'clareira', nome: 'Clareira', largura: tela.width, altura: tela.height, grade: { tamanho: CASA, x: 0, y: 0, linhas: 'escuras' }, terreno: 'grama', camadas, imagem }]);
   await n.pecas.mudar((l) => l.filter((p) => p.cena !== 'clareira'));
-  await emPe([['veterano', 4, 6], ['goblin', 7, 7], ['esqueleto', 9, 6], ['lobo', 6, 9], ['ogro', 11, 7], ['dragao-vermelho-adulto', 15, 5], ['enxame-de-morcegos', 13, 5], ['fantasma', 1, 5], ['sapo-gigante', 3, 10], ['goblin', 14, 4, { nome: 'Goblin atrás da casa' }]], 'paper-forge', 'clareira');
+  await emPe([['veterano', 4, 6], ['goblin', 7, 7], ['esqueleto', 9, 6], ['lobo', 6, 9], ['ogro', 11, 7], ['dragao-vermelho-adulto', 15, 5], ['enxame-de-morcegos', 13, 5], ['fantasma', 1, 5], ['sapo-gigante', 3, 10], ['goblin', 14, 4, { nome: 'Goblin atrás da casa' }]], 'bestiario-completo', 'clareira');
   await n.atual.mudar((l) => [{ ...l[0], cena: 'clareira', hora }]);
 }

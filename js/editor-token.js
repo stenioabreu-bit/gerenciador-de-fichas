@@ -2,8 +2,9 @@
 import { criarFigura } from './figura.js';
 import { prepararFigura } from './importar-arte.js';
 import * as nuvem from './nuvem.js';
+import { TONS } from './recolorir.js';
 import { aviso, campo, h, janela, tentar } from './tela.js';
-import { EFEITOS_DA_FIGURA, TONS, guardarVisual, lerVisual, sombraDoSol } from './visual.js';
+import { EFEITOS_DA_FIGURA, guardarVisual, lerVisual, sombraDoSol } from './visual.js';
 
 const CASA = 74; // pixels da prévia
 const REGUAS = [['escala', 'Escala', 0.3, 4], ['altura', 'Altura', 0.4, 2.5], ['largura', 'Largura', 0.4, 2.5], ['x', 'Pés: para o lado', -1, 1], ['y', 'Pés: para baixo', -1, 1], ['sombra', 'Sombra', 0, 2]];

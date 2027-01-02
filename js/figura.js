@@ -1,6 +1,7 @@
 // Token em pé: monta e atualiza a figura de corpo inteiro dentro da peça. As animações são CSS, com uma propriedade para
 // cada uma (scale respira, translate anda, rotate balança, transform derruba), então elas se somam sem brigar.
-import { TONS, espelhada, medidas } from './visual.js';
+import { tingida } from './recolorir.js';
+import { espelhada, medidas } from './visual.js';
 import { h } from './tela.js';
 
 // enxame: [x, y, escala] de cada cópia, em partes da figura
@@ -18,11 +19,12 @@ export function criarFigura(id, enderecoDe) {
 
   const imagem = (src) => h('img', { src, alt: '', draggable: false });
   async function montar(v, proprio) {
-    const chave = `${v.f || proprio}|${v.efeito}|${v.costas}`;
+    const chave = `${v.f || proprio}|${v.efeito}|${v.costas}|${v.tom}`;
     if (chave === montada) return;
     montada = chave;
     costas = null;
-    const url = await enderecoDe(v.f || proprio, !v.f).catch(() => null);
+    const naCor = async (endereco) => (endereco && v.tom && !v.silhueta ? tingida(endereco, v.tom) : endereco);
+    const url = await enderecoDe(v.f || proprio, !v.f).then(naCor).catch(() => null);
     if (montada !== chave) return; // já trocou de novo enquanto baixava
     if (!url) { montada = ''; return; }
     const quantas = v.efeito === 'enxame' ? ENXAME : [[0, 0, 1]];
@@ -33,7 +35,7 @@ export function criarFigura(id, enderecoDe) {
     }));
     projecao.replaceChildren(imagem(url));
     reflexo.replaceChildren(imagem(url));
-    if (v.costas) enderecoDe(`${v.f}~c`).then((u) => { if (u && montada === chave) { costas = u; corpos.dataset.frente = url; } }, () => {});
+    if (v.costas) enderecoDe(`${v.f}~c`).then(naCor).then((u) => { if (u && montada === chave) { costas = u; corpos.dataset.frente = url; } }, () => {});
   }
 
   return {
@@ -47,7 +49,7 @@ export function criarFigura(id, enderecoDe) {
       montar(v, proprio);
       const m = medidas(v, p.tamanho);
       const px = (n) => `${Math.round(n * casa * 10) / 10}px`;
-      const estilo = { '--w': px(m.largura), '--h': px(m.altura), '--px': px(m.pe.x), '--py': px(m.pe.y), '--a': v.a, '--sombra': px(m.sombra * (v.efeito === 'enxame' ? 1.1 : 1)), '--casa-px': `${casa}px`, '--tom': v.silhueta ? 'brightness(0)' : v.tom ? TONS[v.tom][1] : 'none', '--forca': v.sombra, '--inclina': `${luz.inclina}deg`, '--alonga': luz.alonga, '--luz-sombra': luz.forca, '--area': lugar.escura ? 0.42 : 1, '--vira': espelhada(v.olha, p.olhar) ? -1 : 1 };
+      const estilo = { '--w': px(m.largura), '--h': px(m.altura), '--px': px(m.pe.x), '--py': px(m.pe.y), '--a': v.a, '--sombra': px(m.sombra * (v.efeito === 'enxame' ? 1.1 : 1)), '--casa-px': `${casa}px`, '--forca': v.sombra, '--inclina': `${luz.inclina}deg`, '--alonga': luz.alonga, '--luz-sombra': luz.forca, '--area': lugar.escura ? 0.42 : 1, '--vira': espelhada(v.olha, p.olhar) ? -1 : 1 };
       for (const [k, valor] of Object.entries(estilo)) if (el.style.getPropertyValue(k) !== String(valor)) el.style.setProperty(k, valor);
       el.classList.toggle('voa', (v.voa || Boolean(p.efeitos?.includes('voando'))) && !el.classList.contains('morto'));
       el.classList.toggle('quieta', v.quieta);

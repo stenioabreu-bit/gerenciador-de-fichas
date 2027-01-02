@@ -262,11 +262,11 @@ export async function apagarColecao(id, figuras) {
   await Promise.all(figuras.map((f) => deleteDoc(doc(db, 'figuras', f))));
 }
 export const escolherColecao = (colecao) => setDoc(doc(db, 'mesa', 'atual'), { colecao }, { merge: true });
-/** Troca o visual das peças de monstro em todos os mapas. visualDe(peca) devolve o novo ou null para voltar ao token antigo. */
+/** Troca o visual das peças de monstro, e das outras que têm um, em todos os mapas. visualDe(peca) devolve o novo ou null para voltar ao token antigo. */
 export async function vestirPecas(visualDe) {
   const mapas = await getDocs(collection(db, 'cenas'));
   const pecas = (await Promise.all(mapas.docs.map((m) => getDocs(collection(m.ref, 'pecas'))))).flatMap((s) => s.docs);
-  await Promise.all(pecas.filter((d) => d.data().monstro).map((d) => updateDoc(d.ref, { visual: visualDe(d.data()) })));
+  await Promise.all(pecas.filter((d) => d.data().monstro || d.data().visual).map((d) => updateDoc(d.ref, { visual: visualDe(d.data()) })));
 }
 
 /** Tokens da pessoa; o mestre recebe os da mesa inteira. */
